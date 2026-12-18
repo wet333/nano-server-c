@@ -1,6 +1,6 @@
 # Nano Server C: Technical Documentation
 
-This document explains how Nano Server C works on the inside: how a request moves through the code, what each module does, what the data structures look like and how to extend the server. For a short overview, build instructions and the list of supported HTTP features, see the [README](README.md).
+This document explains how Nano Server C works on the inside: how the code is organized, how a request moves through it, what the data structures look like and how to extend the server. For a short overview, build instructions and the list of supported HTTP features, see the [README](README.md).
 
 The diagrams use [Mermaid](https://mermaid.js.org/), which GitHub renders automatically. To see them in the VS Code preview, install the *Markdown Preview Mermaid Support* extension.
 
@@ -10,11 +10,11 @@ All console output, traces and byte counts in this document come from running th
 
 1. [Architecture](#1-architecture)
 2. [Request lifecycle](#2-request-lifecycle)
-3. [Socket setup: `server.c`](#3-socket-setup-serverc)
-4. [Request parsing: `http_request.c`](#4-request-parsing-http_requestc)
-5. [Response building: `http_response.c`](#5-response-building-http_responsec)
-6. [File serving: `file_handler.c`](#6-file-serving-file_handlerc)
-7. [Constants, utilities and memory](#7-constants-utilities-and-memory)
+3. [Process and sockets: `main.c`, `signals.c` and `net/`](#3-process-and-sockets-mainc-signalsc-and-net)
+4. [Request parsing: `http/request.c`](#4-request-parsing-httprequestc)
+5. [Response building: `http/response.c`](#5-response-building-httpresponsec)
+6. [Request handling: `handlers/`](#6-request-handling-handlers)
+7. [Configuration and memory](#7-configuration-and-memory)
 8. [Error handling](#8-error-handling)
 9. [Build system](#9-build-system)
 10. [Inspecting and debugging the server](#10-inspecting-and-debugging-the-server)
@@ -35,39 +35,81 @@ All console output, traces and byte counts in this document come from running th
 | Request handling | Every request is treated as a file download, whatever its method. |
 | Dependencies | The C standard library and POSIX sockets. Nothing else. |
 
+### Layers
+
+The code is split into four layers. Each one has a single job and only calls the layers below it, never the ones above:
+
+| Layer | Folder | Job | Knows about |
+| --- | --- | --- | --- |
+| Program | `src/main.c`, `src/signals.c` | Starts the server, runs the accept loop, stops on `Ctrl+C`. | Everything below |
+| Handlers | `src/handlers/` | Decides what to answer: here, a file from disk or a 404. | HTTP and sockets |
+| HTTP | `src/http/` | The protocol: methods, status codes, MIME types, parsing requests, writing responses. | Sockets, only to send a finished response |
+| Network | `src/net/` | TCP sockets: open, accept, receive, send. | Nothing: no HTTP at all |
+
+Because the layers only depend downwards, you can read and change one without the others. For example, `http/request.c` only reads memory, so you can test it without a network, and `net/tcp_server.c` could serve any protocol.
+
 ### Modules
 
 ```mermaid
 graph TD
-    main["main.c<br/>accept loop and logging"]
-    server["server.c<br/>socket setup"]
-    request["http_request.c<br/>request parsing"]
-    file["file_handler.c<br/>file serving"]
-    response["http_response.c<br/>response building"]
-    constants["constants.h<br/>BUFFER_SIZE, SERVER_NAME"]
-    utils["utils.c<br/>long_to_string (unused)"]
+    subgraph program["Program"]
+        main["main.c<br/>accept loop"]
+        signals["signals.c<br/>Ctrl+C, SIGTERM, SIGPIPE"]
+    end
+    subgraph handlers["handlers/"]
+        connection["connection.c<br/>one client"]
+        files["static_files.c<br/>a file or 404"]
+    end
+    subgraph http["http/"]
+        request["request.c<br/>parse the request line"]
+        method["method.c<br/>GET ⇄ HTTP_METHOD_GET"]
+        response["response.c<br/>build, write and send"]
+        status["status.c<br/>404 → Not Found"]
+        mime["mime.c<br/>.css → text/css"]
+    end
+    subgraph net["net/"]
+        tcp["tcp_server.c<br/>open, accept, close"]
+        io["socket_io.c<br/>receive, send all"]
+    end
 
-    main --> server
-    main --> request
-    main --> file
-    file --> response
-    main -.-> constants
-    request -.-> constants
-    file -.-> constants
-    response -.-> constants
+    main --> signals
+    main --> tcp
+    main --> connection
+    connection --> io
+    connection --> request
+    connection --> files
+    request --> method
+    files --> response
+    files --> mime
+    files --> io
+    response --> status
+    response --> mime
+    response --> io
 ```
 
-Solid arrows are function calls. Dotted arrows mean that the module includes `constants.h`. No module calls `utils.c` yet.
+Every arrow is a function call, and every arrow points down or stays inside a layer.
 
-| Source | Header | Responsibility |
-| --- | --- | --- |
-| [src/main.c](src/main.c) | none | Entry point. Sets up signal handling, starts the server, runs the accept loop, logs each request, calls `send_file()` and shuts down cleanly on `Ctrl+C`. |
-| [src/server.c](src/server.c) | [include/server.h](include/server.h) | Creates the TCP socket, binds it to a port and starts listening. |
-| [src/http_request.c](src/http_request.c) | [include/http_request.h](include/http_request.h) | Reads the request from the socket and extracts the method and the path. |
-| [src/http_response.c](src/http_response.c) | [include/http_response.h](include/http_response.h) | Response data model, status phrases, MIME strings and serialization of the status line and headers. |
-| [src/file_handler.c](src/file_handler.c) | [include/file_handler.h](include/file_handler.h) | Opens the requested file, picks its MIME type and streams it to the client. |
-| [src/utils.c](src/utils.c) | [include/utils.h](include/utils.h) | The `long_to_string()` helper. Not used yet. |
-| none | [include/constants.h](include/constants.h) | Constants shared by all modules. |
+| Source | Header | Responsibility | Does I/O |
+| --- | --- | --- | --- |
+| [src/main.c](src/main.c) | none | Entry point. Sets up signals, opens the socket, runs the accept loop and shuts down. | Yes |
+| [src/signals.c](src/signals.c) | [include/signals.h](include/signals.h) | Turns `SIGINT` and `SIGTERM` into a stop request and ignores `SIGPIPE`. | No |
+| [src/net/tcp_server.c](src/net/tcp_server.c) | [include/net/tcp_server.h](include/net/tcp_server.h) | Creates the listening socket, accepts clients and closes the socket. | Yes |
+| [src/net/socket_io.c](src/net/socket_io.c) | [include/net/socket_io.h](include/net/socket_io.h) | Receives text from a socket, and sends a whole buffer even when `send()` sends less. | Yes |
+| [src/http/method.c](src/http/method.c) | [include/http/method.h](include/http/method.h) | Converts between method names and the `HttpMethod` enum. | No |
+| [src/http/status.c](src/http/status.c) | [include/http/status.h](include/http/status.h) | Gives the reason phrase of each status code. | No |
+| [src/http/mime.c](src/http/mime.c) | [include/http/mime.h](include/http/mime.h) | Picks a MIME type from a file extension and gives its `Content-Type` string. | No |
+| [src/http/request.c](src/http/request.c) | [include/http/request.h](include/http/request.h) | Parses the request line into an `HttpRequest`. | No |
+| [src/http/response.c](src/http/response.c) | [include/http/response.h](include/http/response.h) | The `HttpResponse` model, writing its head into a buffer, and sending it. | Only `http_response_send()` |
+| [src/handlers/connection.c](src/handlers/connection.c) | [include/handlers/connection.h](include/handlers/connection.h) | Serves one client: receive, parse, log, respond. | Yes |
+| [src/handlers/static_files.c](src/handlers/static_files.c) | [include/handlers/static_files.h](include/handlers/static_files.h) | Answers with a file from disk, or with 404. | Yes |
+| none | [include/config.h](include/config.h) | Every setting: port, buffer size, server name and limits. | No |
+
+### Naming conventions
+
+- **Files and folders** match the layers: `include/http/request.h` declares what `src/http/request.c` defines.
+- **Public functions** start with the name of their module: `tcp_server_open()`, `http_request_parse()`, `static_files_serve()`. When you see a call, you know which file to open.
+- **Private helpers** are `static` and have no prefix: `parse_path()`, `send_file_body()`. They can't be called from other files.
+- **Types** use `PascalCase` (`HttpRequest`), and **enum values** use the type as a prefix (`HTTP_METHOD_GET`, `HTTP_STATUS_NOT_FOUND`, `MIME_TEXT_HTML`).
 
 ---
 
@@ -82,78 +124,105 @@ sequenceDiagram
     autonumber
     participant C as Client
     participant M as main.c
-    participant R as http_request.c
-    participant F as file_handler.c
-    participant H as http_response.c
+    participant N as connection.c
+    participant R as http/request.c
+    participant F as static_files.c
+    participant H as http/response.c
     participant D as Disk
 
-    M->>M: init_server(8080)
-    C->>M: TCP connect, returned by accept()
-    C->>M: GET /styles.css HTTP/1.1
-    M->>R: read_request(fd, &request, buffer, 4096)
-    R-->>M: method = GET, path = "styles.css"
-    M->>F: send_file(fd, "styles.css")
-    F->>D: fopen() to check that the file exists
-    F->>D: get_file_size()
-    F->>H: response_init(), response_add_header()
-    F->>H: get_response_size()
-    H-->>F: status line and headers in a buffer
-    F->>C: send() status line and headers
+    M->>M: tcp_server_open(8080)
+    C->>M: TCP connect, returned by tcp_server_accept()
+    M->>N: connection_handle(fd)
+    C->>N: GET /styles.css HTTP/1.1, read by socket_receive_text()
+    N->>R: http_request_parse(buffer, &request)
+    R-->>N: method = GET, path = "styles.css"
+    N->>F: static_files_serve(fd, "styles.css")
+    F->>D: fopen(), the only open of the file
+    F->>D: file_size(): fseek(), ftell(), rewind()
+    F->>H: http_response_init(), set_content_length(), add_header()
+    F->>H: http_response_send()
+    H->>C: send() status line and headers
     loop until the whole file is sent
         F->>D: fread() up to 4 KB
-        F->>C: send() the chunk
+        F->>C: socket_send_all() the chunk
     end
-    F-->>M: return
-    M->>M: free_request(&request)
+    F->>D: fclose()
+    F-->>N: return
+    N-->>M: return
     M->>C: close(fd)
 ```
 
 ### Main loop
 
-[src/main.c](src/main.c) runs this loop until `Ctrl+C` (`SIGINT`) or `SIGTERM` sets `keep_running` to 0:
+[src/main.c](src/main.c) is short enough to read in one go. It only connects the modules, so the whole life of the server is visible in one place:
+
+```c
+int main(void) {
+    signals_setup();
+
+    TcpServer server;
+    if (tcp_server_open(&server, SERVER_PORT, LISTEN_BACKLOG) != 0) {
+        return EXIT_FAILURE;
+    }
+    printf("Server initialized on port %d\n\n", SERVER_PORT);
+
+    // One client at a time: accept, answer, close, repeat
+    while (!signals_stop_requested()) {
+        printf("Listening for connections...\n");
+
+        int client_fd = tcp_server_accept(&server);
+        if (client_fd < 0) {
+            continue; // Ctrl+C or a failed accept(): check the stop flag again
+        }
+
+        connection_handle(client_fd);
+        close(client_fd);
+    }
+
+    printf("\nShutting down...\n");
+    tcp_server_close(&server);
+    printf("Server socket closed.\n");
+
+    return EXIT_SUCCESS;
+}
+```
+
+The same loop as a flowchart:
 
 ```mermaid
 flowchart TD
-    A(["start"]) --> S["setup_signals()<br/>SIGINT, SIGTERM, SIGPIPE"]
-    S --> B["init_server(8080)<br/>socket, setsockopt, bind, listen"]
-    B --> R{"keep_running?"}
-    R -- "yes" --> C["print 'Listening for connections...'"]
-    C --> D{"accept()"}
-    D -- "-1, EINTR (Ctrl+C)" --> R
-    D -- "-1, other error" --> E["perror('Accept failed')"]
-    E --> R
-    D -- "returns client fd" --> F{"read_request()"}
-    F -- "n bytes" --> G["log method and path"]
-    G --> H["send_file(fd, path)"]
-    H --> I["free_request()"]
-    I --> J["close(fd)"]
-    F -- "0, client closed" --> K["log 'Client closed connection'"]
-    K --> J
-    F -- "-1, error" --> L["log 'Error reading request'"]
-    L --> J
+    A(["start"]) --> S["signals_setup()<br/>SIGINT, SIGTERM, SIGPIPE"]
+    S --> B{"tcp_server_open(8080)<br/>socket, setsockopt, bind, listen"}
+    B -- "-1" --> X1(["exit 1"])
+    B -- "0" --> R{"signals_stop_requested()?"}
+    R -- "no" --> C["print 'Listening for connections...'"]
+    C --> D{"tcp_server_accept()"}
+    D -- "-1: Ctrl+C or an error" --> R
+    D -- "client fd" --> H["connection_handle(fd)<br/>receive, parse, log, respond"]
+    H --> J["close(fd)"]
     J --> R
-    R -- "no" --> Z["close(server.socket_fd)"]
+    R -- "yes" --> Z["tcp_server_close()"]
     Z --> X(["exit 0"])
 ```
 
-See [Stopping the server](#stopping-the-server) for how `Ctrl+C` gets the loop to end.
+The socket has a clear owner: `main()` accepts the client, so `main()` closes it. `connection_handle()` only uses it. See [Stopping the server](#stopping-the-server) for how `Ctrl+C` gets the loop to end.
 
 ### What the console shows
 
 Each step prints a line, so the console log follows the request:
 
 ```text
-Server initialized on port 8080          ← init_server() finished
+Server initialized on port 8080          ← tcp_server_open() succeeded
 
-Listening for connections...             ← waiting in accept()
-Request Method: GET                      ← main.c, after read_request()
+Listening for connections...             ← waiting in tcp_server_accept()
+Request Method: GET                      ← connection.c, after http_request_parse()
 Request Path: styles.css
-Reading file: styles.css                 ← send_file() starts
+Reading file: styles.css                 ← static_files_serve() starts
 File styles.css sent.                    ← last chunk sent
 Listening for connections...             ← back to accept()
 ^C
 Shutting down...                         ← Ctrl+C interrupted accept()
-Server socket closed.                    ← close() on the listening socket
+Server socket closed.                    ← tcp_server_close()
 ```
 
 ### What the operating system sees
@@ -166,70 +235,90 @@ strace -e trace=rt_sigaction,socket,setsockopt,bind,listen,accept,recvfrom,sendt
 ```
 
 ```text
-rt_sigaction(SIGINT, {sa_handler=0x64c05de1537d, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x74815be45330}, NULL, 8) = 0
-rt_sigaction(SIGTERM, {sa_handler=0x64c05de1537d, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x74815be45330}, NULL, 8) = 0
-rt_sigaction(SIGPIPE, {sa_handler=SIG_IGN, sa_mask=[PIPE], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x74815be45330}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+rt_sigaction(SIGINT, {sa_handler=0x55da657fb80c, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x7708a4645330}, NULL, 8) = 0
+rt_sigaction(SIGTERM, {sa_handler=0x55da657fb80c, sa_mask=[], sa_flags=SA_RESTORER, sa_restorer=0x7708a4645330}, NULL, 8) = 0
+rt_sigaction(SIGPIPE, {sa_handler=SIG_IGN, sa_mask=[PIPE], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7708a4645330}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
 socket(AF_INET, SOCK_STREAM, IPPROTO_IP) = 3
 setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
 bind(3, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr("0.0.0.0")}, 16) = 0
 listen(3, 3)                            = 0
-accept(3, {sa_family=AF_INET, sin_port=htons(52270), sin_addr=inet_addr("127.0.0.1")}, [16]) = 4
+accept(3, NULL, NULL)                   = 4
 recvfrom(4, "GET /styles.css HTTP/1.1\r\nHost: "..., 4095, 0, NULL, NULL) = 87
 openat(AT_FDCWD, "styles.css", O_RDONLY) = 5
-openat(AT_FDCWD, "styles.css", O_RDONLY) = 6
-close(6)                                = 0
 sendto(4, "HTTP/1.1 200 OK\r\nContent-Type: t"..., 149, 0, NULL, 0) = 149
-openat(AT_FDCWD, "styles.css", O_RDONLY) = 6
 sendto(4, "/* ============================="..., 4096, 0, NULL, 0) = 4096
-sendto(4, "ink:focus {\n    transform: none;"..., 4096, 0, NULL, 0) = 4096
-sendto(4, "\n    color: var(--muted);\n    fo"..., 4096, 0, NULL, 0) = 4096
-sendto(4, "r: var(--link);\n}\n\n.button:disab"..., 4096, 0, NULL, 0) = 4096
-sendto(4, "toc);\n    color: var(--accent);\n"..., 2621, 0, NULL, 0) = 2621
-close(6)                                = 0
+sendto(4, "\n    border: 8px ridge var(--sto"..., 4096, 0, NULL, 0) = 4096
+sendto(4, "    overflow-x: auto;\n    overfl"..., 4096, 0, NULL, 0) = 4096
+sendto(4, "r: 3px inset var(--stone);\n    c"..., 3855, 0, NULL, 0) = 3855
 close(5)                                = 0
 close(4)                                = 0
-accept(3, 0x7ffeb4b3e578, [16])         = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
---- SIGINT {si_signo=SIGINT, si_code=SI_USER, si_pid=3180341, si_uid=1000} ---
+accept(3, NULL, NULL)                   = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+--- SIGINT {si_signo=SIGINT, si_code=SI_USER, si_pid=3048744, si_uid=1000} ---
 close(3)                                = 0
 +++ exited with 0 +++
 ```
 
 How to read it:
 
-- The three `rt_sigaction` calls come from `setup_signals()`. `SIGINT` and `SIGTERM` get a handler **without** `SA_RESTART`, and `SIGPIPE` is ignored (`SIG_IGN`). See [Stopping the server](#stopping-the-server).
-- **fd 3** is the listening socket and **fd 4** is the connection with this client. See [section 3](#3-socket-setup-serverc).
+- The three `rt_sigaction` calls come from `signals_setup()`. `SIGINT` and `SIGTERM` get a handler **without** `SA_RESTART`, and `SIGPIPE` is ignored (`SIG_IGN`). See [Stopping the server](#stopping-the-server).
+- **fd 3** is the listening socket and **fd 4** is the connection with this client. See [Listening socket and connected socket](#listening-socket-and-connected-socket).
 - `setsockopt(..., SO_REUSEADDR, ...)` lets the server bind the port again right after a restart.
+- `accept(3, NULL, NULL)`: the server doesn't ask for the client's address, because it doesn't use it.
 - `recv()` and `send()` show up as `recvfrom` and `sendto` because glibc implements them with those system calls.
 - `recvfrom` asks for at most 4095 bytes: `BUFFER_SIZE - 1`, which leaves room for the `'\0'` terminator.
-- The file is opened **three times**: once by `send_file()` to check that it exists, once by `get_file_size()` and once by `stream_file_to_client()`. See [section 6](#6-file-serving-file_handlerc).
-- The headers go out in one 149-byte `sendto`. The body follows in 4 KB chunks: 4 × 4,096 + 2,621 = 19,005 bytes, the size of `styles.css`.
+- The file is opened **once** (fd 5) and the same `FILE *` is used to measure it and to read it.
+- The headers go out in one 149-byte `sendto`. The body follows in 4 KB chunks: 3 × 4,096 + 3,855 = 16,143 bytes, the size of `styles.css`.
 - On `Ctrl+C`, the blocked `accept()` is interrupted. `ERESTARTSYS` is the kernel's internal code. Because the handler has no `SA_RESTART`, the call returns `-1` with `errno == EINTR` to the program, the loop ends, `close(3)` releases the listening socket and the process exits with 0.
 
 ---
 
-## 3. Socket setup: `server.c`
+## 3. Process and sockets: `main.c`, `signals.c` and `net/`
 
-### `HttpServer`
+### `TcpServer`
 
 ```c
 typedef struct {
-    int socket_fd;              // listening socket
-    int port;                   // port passed to init_server()
-    struct sockaddr_in address; // IPv4 address the socket is bound to
-} HttpServer;
+    int socket_fd; // the listening socket, or -1 once closed
+    int port;      // the port passed to tcp_server_open()
+} TcpServer;
 ```
 
-### `HttpServer init_server(int port)`
+### `tcp_server.c`
+
+| Function | Returns | Purpose |
+| --- | --- | --- |
+| `int tcp_server_open(TcpServer *server, int port, int backlog)` | `0`, or `-1` after printing the error | Creates, configures, binds and starts the listening socket. |
+| `int tcp_server_accept(const TcpServer *server)` | The client's socket, or `-1` | Waits for the next client. Stays quiet when `Ctrl+C` interrupted the wait (`EINTR`). |
+| `void tcp_server_close(TcpServer *server)` | nothing | Closes the listening socket and sets `socket_fd` to `-1`. |
+
+`tcp_server_open()` runs these steps:
 
 | Step | Call | What it does |
 | --- | --- | --- |
 | 1 | `socket(AF_INET, SOCK_STREAM, 0)` | Creates an IPv4 TCP socket. Returns `-1` on failure. |
 | 2 | `setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, ...)` | Allows binding the port while connections from a previous run are still in `TIME_WAIT`. See [Stopping the server](#stopping-the-server). |
-| 3 | Fills `sockaddr_in` | `INADDR_ANY` means all network interfaces (`0.0.0.0`). `htons(port)` converts the port to network byte order. |
-| 4 | `bind()` | Attaches the socket to the port. If another process is listening on it, the server prints the error and exits. |
-| 5 | `listen(fd, 3)` | Marks the socket as passive. The kernel queues up to 3 connections while the server is busy with another client. |
+| 3 | Fills a `sockaddr_in` | `INADDR_ANY` means all network interfaces (`0.0.0.0`). `htons(port)` converts the port to network byte order. |
+| 4 | `bind()` | Attaches the socket to the port. Fails if another process is listening on it. |
+| 5 | `listen(fd, LISTEN_BACKLOG)` | Marks the socket as passive. The kernel queues up to 3 connections while the server is busy with another client. |
 
-If any step fails, the function calls `perror()` and `exit(EXIT_FAILURE)`.
+If a step fails, the function prints the error with `perror()`, closes the half-built socket and returns `-1`. It doesn't call `exit()`: deciding to stop the program is the job of `main()`, which returns `EXIT_FAILURE`.
+
+### `socket_io.c`
+
+| Function | Returns | Purpose |
+| --- | --- | --- |
+| `ssize_t socket_receive_text(int fd, char *buffer, size_t size)` | Bytes received, `0` if the client closed the connection, `-1` on error | One `recv()` of up to `size - 1` bytes, then a `'\0'` terminator. |
+| `int socket_send_all(int fd, const void *data, size_t length)` | `0`, or `-1` on error | Calls `send()` until every byte is sent. |
+
+`send()` may send **fewer bytes** than it was asked to, for example when a signal interrupts it. `socket_send_all()` keeps a pointer to the next byte and sends the rest. If `send()` sent only 1,460 of 4,096 bytes, the loop would go on like this:
+
+```text
+  data: [■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■]   length = 4096
+         └─ send() returned 1460 ─┘
+         next_byte += 1460, length -= 1460  → send() the remaining 2636 bytes
+```
+
+If `send()` fails with `EINTR` before it sent anything, it tries again, so a `Ctrl+C` during a download doesn't cut the file short. Any other error, usually `EPIPE` or `ECONNRESET` from a client that left, returns `-1`.
 
 ### Listening socket and connected socket
 
@@ -237,40 +326,41 @@ A TCP server uses two kinds of sockets. The listening socket only accepts new co
 
 ```text
                          ┌───────────────────────────────────────┐
-  client ── connect() ──▶│ fd 3: listening socket                │  created once by init_server()
-                         │ bound to 0.0.0.0:8080                 │  closed when the server stops
+  client ── connect() ──▶│ fd 3: listening socket                │  created once by tcp_server_open()
+                         │ bound to 0.0.0.0:8080                 │  closed by tcp_server_close()
                          └───────────────────┬───────────────────┘
-                                             │ accept()
+                                             │ tcp_server_accept()
                                              ▼
                          ┌───────────────────────────────────────┐
   client ◀─── bytes ────▶│ fd 4: connected socket                │  one per client
-                         │ recv() the request, send() a response │  closed after the response
+                         │ recv() the request, send() a response │  closed by main() after the response
                          └───────────────────────────────────────┘
 ```
 
 ### Stopping the server
 
-When you press `Ctrl+C`, the terminal sends `SIGINT` to the server. By default that signal kills the process on the spot: no code of the program runs, and the kernel closes its file descriptors. The server now handles the signal so that it can stop in an orderly way:
+When you press `Ctrl+C`, the terminal sends `SIGINT` to the server. By default that signal kills the process on the spot: no code of the program runs, and the kernel closes its file descriptors. The server handles the signal so that it can stop in an orderly way:
 
 ```mermaid
 sequenceDiagram
     participant U as You
     participant K as Kernel
+    participant S as signals.c
     participant M as main.c
 
     M->>K: accept() blocks, waiting for a client
     U->>K: Ctrl+C
-    K->>M: SIGINT runs handle_stop_signal()
-    M->>M: keep_running = 0
+    K->>S: SIGINT runs on_stop_signal()
+    S->>S: stop_requested = 1
     K-->>M: accept() returns -1, errno = EINTR
-    M->>M: while (keep_running) is false, the loop ends
-    M->>K: close(server.socket_fd)
+    M->>S: signals_stop_requested() is true, the loop ends
+    M->>K: tcp_server_close()
     M->>M: print 'Server socket closed.', return 0
 ```
 
-`setup_signals()` in [src/main.c](src/main.c) does three things:
+`signals_setup()` in [src/signals.c](src/signals.c) does three things:
 
-1. **Installs `handle_stop_signal()` for `SIGINT` and `SIGTERM`.** The handler only sets `keep_running = 0`. A signal handler can interrupt the program at any instruction, so it should do as little as possible. Writing a `volatile sig_atomic_t` is the standard safe choice.
+1. **Installs `on_stop_signal()` for `SIGINT` and `SIGTERM`.** The handler only sets `stop_requested = 1`. A signal handler can interrupt the program at any instruction, so it should do as little as possible. Writing a `volatile sig_atomic_t` is the standard safe choice. The flag is `static`, so other files can only read it through `signals_stop_requested()`.
 2. **Leaves out `SA_RESTART`.** With `SA_RESTART`, the kernel would restart the interrupted `accept()` automatically and the loop would never see the flag. Without it, `accept()` returns `-1` with `errno == EINTR`. That's why the code uses `sigaction()` here: on Linux, `signal()` sets `SA_RESTART`.
 3. **Ignores `SIGPIPE`.** See [Clients that disconnect early](#clients-that-disconnect-early).
 
@@ -288,20 +378,20 @@ The local side is the server's port 8080, and the peer is the port the client us
 
 By default, `bind()` refuses a port that appears in any of those entries and fails with `Address already in use`. `SO_REUSEADDR` tells the kernel to allow the bind anyway. It still refuses if another process is actively **listening** on the port, so two servers can't run on the same port by accident.
 
-So the two changes solve different problems. `close()` on shutdown is good practice and makes the exit explicit. `SO_REUSEADDR` is what makes an immediate restart work.
+So the two pieces solve different problems. `tcp_server_close()` on shutdown is good practice and makes the exit explicit. `SO_REUSEADDR` is what makes an immediate restart work.
 
-### Notes on the socket code
+### A small race
 
-- **`main.c` passes `server.address` to `accept()`**, so the client's address overwrites the server's address in that struct. This does no harm right now, because the struct isn't used after `bind()`.
-- **A small race remains.** If `Ctrl+C` arrives just after the loop has checked `keep_running` but before `accept()` starts blocking, `accept()` isn't interrupted, and the server stops only after the next request. A second `Ctrl+C` stops it right away. Closing this gap completely needs `pselect()` or a self-pipe, which is more than this server needs.
+If `Ctrl+C` arrives just after the loop has checked `signals_stop_requested()` but before `accept()` starts blocking, `accept()` isn't interrupted, and the server stops only after the next request. A second `Ctrl+C` stops it right away. Closing this gap completely needs `pselect()` or a self-pipe, which is more than this server needs.
 
 ---
 
-## 4. Request parsing: `http_request.c`
+## 4. Request parsing: `http/request.c`
 
 ### Data structures
 
 ```c
+// include/http/method.h
 typedef enum {
     HTTP_METHOD_GET,
     HTTP_METHOD_POST,
@@ -313,24 +403,24 @@ typedef enum {
     HTTP_METHOD_UNKNOWN
 } HttpMethod;
 
+// include/http/request.h
 typedef struct {
-    HttpMethod method;       // parsed from the request line
-    char *path;              // heap copy of the path without its leading '/', or NULL
-    char *raw_request;       // points into the caller's buffer, not owned
-    size_t raw_request_size; // number of bytes received
+    HttpMethod method;
+    char path[BUFFER_SIZE]; // without its leading '/'; empty for "GET /" and malformed lines
 } HttpRequest;
 ```
 
-`read_request()` allocates `path` with `malloc()`, and `free_request()` releases it. `raw_request` borrows the buffer that the caller passed in, so it is valid only while that buffer is.
+The path is copied into the struct itself, so an `HttpRequest` owns all its data: there is no `malloc()` and nothing to free. The request itself is never larger than `BUFFER_SIZE`, so the path always fits.
 
 ### Parsing functions
 
 | Function | Returns | Purpose |
 | --- | --- | --- |
-| `int read_request(int client_socket, HttpRequest *req, char *buffer, size_t buffer_size)` | Bytes read, `0` if the client closed the connection, `-1` on error | Reads the request once and fills `req`. |
-| `HttpMethod parse_method(const char *request_line)` | The method, or `HTTP_METHOD_UNKNOWN` | Compares the start of the line with the known method names. |
-| `int parse_path(const char *request_line, char *path_buffer, size_t path_buffer_size)` | `0`, or `-1` if the line has no space | Copies the path, without its leading `/`, into `path_buffer`. |
-| `void free_request(HttpRequest *req)` | nothing | Frees `req->path`. |
+| `void http_request_parse(const char *raw, HttpRequest *request)` | nothing | Fills `request` from the first line of `raw`. Only reads memory: no sockets, no files. |
+| `HttpMethod http_method_parse(const char *name, size_t length)` | The method, or `HTTP_METHOD_UNKNOWN` | Looks the name up in the `METHOD_NAMES` table in [src/http/method.c](src/http/method.c). |
+| `const char *http_method_name(HttpMethod method)` | `"GET"`, `"POST"`... or `"UNKNOWN"` | The same table, the other way round. Used for the log. |
+
+Reading the socket isn't part of parsing: `connection_handle()` receives the bytes with `socket_receive_text()` and then hands them to `http_request_parse()`. That split is what lets the parser run without a network.
 
 ### Step by step
 
@@ -343,26 +433,26 @@ Accept: */*\r\n
 \r\n
 ```
 
-1. **Read.** `recv()` reads up to 4,095 bytes into the 4,096-byte buffer, and the data is `'\0'`-terminated. There is only one `recv()` call, so anything after the first 4,095 bytes is never read.
-2. **Isolate the request line.** The code looks for the first `\r\n`, then for `\n`, and if it finds neither it uses the whole buffer. That line is copied into `request_line_copy`. The headers after it are ignored.
-3. **Parse the method.** `parse_method()` compares the start of the line with `"GET "`, `"POST "` and so on. The trailing space makes sure that a line such as `GETX /` doesn't match `GET`.
-4. **Parse the path.** `parse_path()` works with two pointers:
+1. **Find the request line.** `strcspn(raw, "\r\n")` gives the length of the first line: everything before the first `\r` or `\n`. The headers after it are ignored. Nothing is copied: the parser works with a pointer and a length inside the receive buffer.
+2. **Split off the method.** `memchr()` finds the first space in the line. If there is none, the line is malformed and the parser stops with `HTTP_METHOD_UNKNOWN` and an empty path.
+3. **Parse the method.** `http_method_parse()` compares the text before the space with every name in the table. Both the length and the characters must match, so `GETX` doesn't match `GET`, and lowercase `get` is `UNKNOWN`.
+4. **Parse the path.** `parse_path()` gets the rest of the line, skips one leading `/` if there is one, and stops at the next space, the one before the HTTP version:
 
    ```text
      G E T   / p a g e s / s t a t u s . h t m l   H T T P / 1 . 1
-           ▲   ▲                                 ▲
-           │   │                                 └─ path_end   = strchr(path_start, ' ')
-           │   └─ path_start = first space + 2  (skips the space and the '/')
-           └─ first space = strchr(request_line, ' ')
+           ▲ ▲ ▲                                 ▲
+           │ │ └─ text after skipping '/'        └─ path_end = memchr(text, ' ', length)
+           │ └─ rest = space + 1
+           └─ space = memchr(line, ' ', line_length)
 
-     path = "pages/status.html"   (path_end - path_start = 17 bytes)
+     path = "pages/status.html"   (path_end - text = 17 bytes)
    ```
 
-5. **Store the path.** The result is copied to the heap and saved in `req->path`.
+5. **Store the path.** The 17 bytes are copied into `request->path` and a `'\0'` is added.
 
 ### Parsing results
 
-These results come from calling `parse_method()` and `parse_path()` directly:
+These results come from calling `http_request_parse()` directly:
 
 | Request line | `method` | `path` | Notes |
 | --- | --- | --- | --- |
@@ -370,95 +460,93 @@ These results come from calling `parse_method()` and `parse_path()` directly:
 | `GET /pages/status.html HTTP/1.1` | `GET` | `"pages/status.html"` | |
 | `POST /index.html HTTP/1.1` | `POST` | `"index.html"` | Served like a GET. |
 | `DELETE /index.html HTTP/1.1` | `DELETE` | `"index.html"` | Served like a GET. |
+| `get /index.html HTTP/1.1` | `UNKNOWN` | `"index.html"` | Methods are case-sensitive. Served like a GET. |
 | `GET / HTTP/1.1` | `GET` | `""` | An empty path. `fopen("")` fails, so the response is 404. |
 | `GET /index.html?v=1 HTTP/1.1` | `GET` | `"index.html?v=1"` | The query string becomes part of the file name. |
 | `GET //etc/passwd HTTP/1.1` | `GET` | `"/etc/passwd"` | ⚠️ An absolute path. See [Known issues](#12-known-issues). |
-| `HELLO` | `UNKNOWN` | `NULL` | No space, so `parse_path()` returns `-1`. |
+| `GET index.html HTTP/1.1` | `GET` | `"index.html"` | No leading `/`: nothing is skipped. |
+| `GET /notes.txt` | `GET` | `"notes.txt"` | No HTTP version: the path ends with the line. |
+| `GET ` | `GET` | `""` | Nothing after the space. |
+| `HELLO` | `UNKNOWN` | `""` | No space, so the line is malformed. |
 
-**Comparing methods with `strncmp()`.** Each call compares exactly as many characters as the literal has, trailing space included: `strncmp(request_line, "DELETE ", 7)`. One character too many would compare the literal's final `'\0'` with the `/` of the path, which never matches. That mistake used to make `DELETE` show up as `UNKNOWN` ([src/http_request.c:94](src/http_request.c#L94)).
-
-**Hidden assumptions in `parse_path()`:**
-
-- It skips 2 characters after the first space without checking them. It assumes that the path starts with `/`.
-- If the line ends right after the method and one space (`"GET "`), `path_start` points one byte past the end of the string, into uninitialized stack memory.
-- If the path is `NULL` (the `HELLO` case), `main.c` still calls `send_file(NULL)`. The log shows `Reading file: (null)`, `fopen()` fails with `Bad address` and the client gets a 404.
+The parser never reads outside the request line, whatever the input. It works with lengths instead of looking for `'\0'`, and it checks that a `/` is really there before skipping it.
 
 ---
 
-## 5. Response building: `http_response.c`
+## 5. Response building: `http/response.c`
 
 ### Status codes
 
-| Enum value | Code | `get_status_phrase()` | Sent by the server |
-| --- | --- | --- | --- |
-| `HTTP_OK` | 200 | `"OK"` | ✅ |
-| `HTTP_CREATED` | 201 | `"Created"` | |
-| `HTTP_BAD_REQUEST` | 400 | `"Bad Request"` | |
-| `HTTP_UNAUTHORIZED` | 401 | `"Unknown"` ⚠️ | |
-| `HTTP_FORBIDDEN` | 403 | `"Unknown"` ⚠️ | |
-| `HTTP_NOT_FOUND` | 404 | `"Not Found"` | ✅ |
-| `HTTP_INTERNAL_ERROR` | 500 | `"Internal Server Error"` | |
+[src/http/status.c](src/http/status.c) has one `case` per status. The `switch` has no `default`, so if you add a value to the enum and forget its phrase, `-Wall` warns you.
 
-`get_status_phrase()` has no `case` for 401 and 403, so they get the default phrase `"Unknown"`.
+| Enum value | Code | `http_status_reason()` | Sent by the server |
+| --- | --- | --- | --- |
+| `HTTP_STATUS_OK` | 200 | `"OK"` | ✅ |
+| `HTTP_STATUS_CREATED` | 201 | `"Created"` | |
+| `HTTP_STATUS_BAD_REQUEST` | 400 | `"Bad Request"` | |
+| `HTTP_STATUS_UNAUTHORIZED` | 401 | `"Unauthorized"` | |
+| `HTTP_STATUS_FORBIDDEN` | 403 | `"Forbidden"` | |
+| `HTTP_STATUS_NOT_FOUND` | 404 | `"Not Found"` | ✅ |
+| `HTTP_STATUS_INTERNAL_ERROR` | 500 | `"Internal Server Error"` | |
 
 ### MIME types
 
-| Enum value | `get_mime_string()` |
-| --- | --- |
-| `MIME_TEXT_HTML` | `text/html; charset=UTF-8` |
-| `MIME_TEXT_CSS` | `text/css; charset=UTF-8` |
-| `MIME_TEXT_PLAIN` | `text/plain; charset=UTF-8` |
-| `MIME_APPLICATION_JSON` | `application/json` |
-| `MIME_IMAGE_PNG` | `image/png` |
-| Any other value | `application/octet-stream` |
+[src/http/mime.c](src/http/mime.c) holds everything about content types: the table of known extensions and the string of each type.
+
+| Enum value | `mime_type_string()` | Extensions |
+| --- | --- | --- |
+| `MIME_TEXT_HTML` | `text/html; charset=UTF-8` | `.html`, `.htm` |
+| `MIME_TEXT_CSS` | `text/css; charset=UTF-8` | `.css` |
+| `MIME_TEXT_PLAIN` | `text/plain; charset=UTF-8` | any other, or none |
+| `MIME_APPLICATION_JSON` | `application/json` | `.json` |
+| `MIME_IMAGE_PNG` | `image/png` | `.png` |
 
 ### `HttpResponse`
 
 ```c
 typedef struct {
-    char *key;
-    char *value;
+    const char *name;
+    const char *value;
 } HttpHeader;
 
 typedef struct {
     HttpStatus status;
     MimeType content_type;
+    size_t content_length;                    // value of the Content-Length header
 
-    HttpHeader extra_headers[20]; // custom headers, in the order they were added
-    int header_count;
+    HttpHeader headers[RESPONSE_MAX_HEADERS]; // custom headers, in the order they were added
+    size_t header_count;
 
-    char *body;                   // in-memory body, or NULL when the body is streamed
-    size_t body_length;           // value of the Content-Length header
+    const char *body;                         // in-memory body, or NULL when the caller sends the body itself
 } HttpResponse;
 ```
 
-`response_add_header()` and `response_set_body()` store **pointers** and don't copy the strings. The strings must stay valid until the response has been serialized. String literals always meet this requirement.
+`http_response_add_header()` and `http_response_set_body()` store **pointers** and don't copy the strings. The strings must stay valid until the response has been sent. String literals always meet this requirement.
 
 ### Response functions
 
 | Function | Purpose |
 | --- | --- |
-| `response_init(res, status, type)` | Sets the status and the content type, and clears the headers and the body. |
-| `response_add_header(res, key, value)` | Adds a custom header. After 20 headers, new ones are silently ignored. |
-| `response_set_body(res, body)` | Sets an in-memory body. The length is computed with `strlen()`, so it only works for text. |
-| `get_response_size(res, buffer, buffer_size)` | Despite its name, it **serializes** the response into `buffer` and returns the number of bytes written. |
-| `get_status_phrase(status)`, `get_mime_string(type)` | Convert an enum value to its text. |
+| `http_response_init(res, status, type)` | Sets the status and the content type, and clears the headers, the body and the length. |
+| `http_response_add_header(res, name, value)` | Adds a custom header. After `RESPONSE_MAX_HEADERS` (20) headers, new ones are ignored. |
+| `http_response_set_body(res, body)` | Sets an in-memory text body. The length is computed with `strlen()`. |
+| `http_response_set_content_length(res, length)` | Sets `Content-Length` for a body that the caller sends itself, such as a file. |
+| `http_response_write_head(res, buffer, size)` | Writes the status line, the headers and the empty line into `buffer`. Returns the number of bytes, or `0` if they don't fit. Only touches memory. |
+| `http_response_send(fd, res)` | Writes the head, sends it, then sends the in-memory body if there is one. Returns `0` or `-1`. |
 
 ### Example: building a response
 
 ```c
-HttpResponse res;
-char buffer[BUFFER_SIZE];
+HttpResponse response;
 
-response_init(&res, HTTP_OK, MIME_TEXT_PLAIN);
-response_add_header(&res, "Cache-Control", "no-store");
-response_set_body(&res, "Hello from Nano Server C\n");
+http_response_init(&response, HTTP_STATUS_OK, MIME_TEXT_PLAIN);
+http_response_add_header(&response, "Cache-Control", "no-store");
+http_response_set_body(&response, "Hello from Nano Server C\n");
 
-int length = get_response_size(&res, buffer, sizeof(buffer));
-send(client_socket, buffer, length, 0);
+http_response_send(client_fd, &response);
 ```
 
-The bytes it produces (every line ends in `\r\n`):
+The bytes it sends (every line ends in `\r\n`):
 
 ```text
 HTTP/1.1 200 OK
@@ -474,67 +562,101 @@ Hello from Nano Server C
 ### Two ways to send a body
 
 ```text
- In-memory body (the 404 response)             Streamed body (files)
- ─────────────────────────────────             ─────────────────────
- response_set_body(&res, json)                 res.body_length = file size  (body stays NULL)
- get_response_size() writes headers            get_response_size() writes headers only
-   AND the body into one buffer                send() the headers
- send() the buffer in one call                 stream_file_to_client() sends the body in 4 KB chunks
+ In-memory body (the 404 response)              Streamed body (files)
+ ─────────────────────────────────              ─────────────────────
+ http_response_set_body(&res, json)             http_response_set_content_length(&res, size)
+                                                  (body stays NULL)
+ http_response_send() sends the head,           http_response_send() sends the head only
+   then the body                                send_file_body() sends the file in 4 KB chunks
 
- The body must fit in BUFFER_SIZE,             The body can be of any size
-   or it is cut off without a warning
- Text only (length comes from strlen)          Works for binary files
+ The body is a string in memory                 The body can be of any size
+ Text only (the length comes from strlen)       Works for binary files
 ```
 
-### Serialization layout
+In both cases the head goes out first, in one `send()`. For the 404 response that is a 121-byte head followed by the 32-byte JSON body.
 
-`get_response_size()` writes the response with several `snprintf()` calls into the same buffer. `response_size` is the running total: each call writes at `buffer + response_size`, and its return value (the number of characters written) is **added** to the total.
+### Writing the head
 
-The byte layout of the headers for a 777-byte HTML file:
+`http_response_write_head()` builds the head with a small `TextBuffer`: a buffer, its size, how much is used so far, and an `overflow` flag. Each `text_append()` call writes one line with `vsnprintf()` right after the previous one:
+
+```c
+TextBuffer head = { .data = buffer, .size = size, .length = 0, .overflow = false };
+
+text_append(&head, "HTTP/1.1 %d %s\r\n", ...);       // status line
+text_append(&head, "Content-Type: %s\r\n", ...);     // headers that every response has
+text_append(&head, "Content-Length: %zu\r\n", ...);
+text_append(&head, "Connection: close\r\n");
+text_append(&head, "Server: %s\r\n", SERVER_NAME);
+for (...) text_append(&head, "%s: %s\r\n", ...);      // custom headers
+text_append(&head, "\r\n");                           // an empty line ends the head
+
+return head.overflow ? 0 : head.length;
+```
+
+The byte layout of the head for a 777-byte HTML file:
 
 ```text
-offset  bytes written                                 response_size after the call
-──────  ────────────────────────────────────────────  ────────────────────────────
+offset  bytes written                                 length after the call
+──────  ────────────────────────────────────────────  ─────────────────────
      0  HTTP/1.1 200 OK\r\n                           17
-    17  Content-Type: text/html; charset=UTF-8\r\n    ┐
-    57  Content-Length: 777\r\n                       │ one snprintf() call,
-    78  Connection: close\r\n                         │ 104 bytes
-    97  Server: AWetServerV1.0\r\n                    ┘ 121
+    17  Content-Type: text/html; charset=UTF-8\r\n    57
+    57  Content-Length: 777\r\n                       78
+    78  Connection: close\r\n                         97
+    97  Server: AWetServerV1.0\r\n                    121
    121  Server-Token: 987654321\r\n                   146
    146  \r\n                                          148
 ```
 
-**Why `+=` matters.** Before the fix, line 59 ([src/http_response.c:59](src/http_response.c#L59)) **assigned** the result of the second call (`response_size = 104`) instead of adding it (`17 + 104 = 121`). The next write then started at offset 104, which is 7 bytes into the `Server` line, and clients received `Server:Server-Token: 987654321` in a 131-byte head. In the 404 response, the closing `\r\n` landed exactly where the `Server` line starts, so that header vanished.
+**Why the `overflow` flag matters.** `vsnprintf()` returns the length the text **needed**, which can be more than it wrote. If the code simply added that number, a head longer than the buffer would move `length` past the end, and `size - length` would wrap around to a huge `size_t`, so the next write would run past the buffer. `text_append()` compares the result with the space left. When the text doesn't fit, it sets `overflow`, and every later call does nothing. The caller gets `0` and `http_response_send()` reports `Response head doesn't fit in 4096 bytes` instead of sending a broken head.
 
 ---
 
-## 6. File serving: `file_handler.c`
+## 6. Request handling: `handlers/`
 
-### `send_file()`
+### `connection_handle()`
+
+[src/handlers/connection.c](src/handlers/connection.c) serves one client in three steps:
 
 ```mermaid
 flowchart TD
-    A["send_file(fd, filename)"] --> B{"fopen(filename)"}
-    B -- "NULL" --> C["response_init(404, JSON)<br/>response_set_body(error JSON)"]
-    C --> D["get_response_size()<br/>send() headers and body"]
-    D --> Z(["return"])
-    B -- "file opened" --> E["get_mimetype_for_file()"]
-    E --> F["get_file_size()"]
-    F --> G["add the Server-Token header"]
-    G --> H["get_response_size()<br/>send() headers"]
-    H --> I{"stream_file_to_client()"}
+    A["connection_handle(fd)"] --> B{"socket_receive_text()"}
+    B -- "-1" --> E["perror('Error reading request')"]
+    B -- "0" --> F["print 'Client closed connection'"]
+    B -- "n bytes" --> P["http_request_parse()"]
+    P --> L["log_request()<br/>method and path"]
+    L --> S["static_files_serve(fd, path)"]
+    E --> Z(["return: main() closes the socket"])
+    F --> Z
+    S --> Z
+```
+
+It is the only place that decides what to answer. Today every request goes to `static_files_serve()`, whatever its method. If the server learns new tricks, such as a `/health` route or a different answer to `HEAD`, this is where they go. See [Extending the server](#11-extending-the-server).
+
+### `static_files_serve()`
+
+```mermaid
+flowchart TD
+    A["static_files_serve(fd, path)"] --> B{"fopen(path)"}
+    B -- "NULL" --> C["send_not_found()<br/>404 with a JSON body"]
+    C --> Z(["return"])
+    B -- "FILE *" --> H{"send_file_head()<br/>200, MIME type, size, Server-Token"}
+    H -- "0" --> I{"send_file_body()<br/>4 KB chunks"}
+    H -- "-1" --> K
     I -- "0" --> J["fclose()<br/>log 'File ... sent.'"]
-    I -- "-1, send() failed" --> K["fclose()<br/>log 'File ... was not fully sent.'"]
+    I -- "-1, send failed" --> K["fclose()<br/>log 'File ... was not fully sent.'"]
     J --> Z
     K --> Z
 ```
 
+The file is opened **once**, and the same `FILE *` goes to every helper. It can't disappear between checking that it exists and reading it.
+
 | Function | Purpose |
 | --- | --- |
-| `void send_file(int client_socket, char *filename)` | Sends a whole HTTP response for a file, or a 404 if it can't be opened. |
-| `long get_file_size(char *filename)` | Opens the file, seeks to the end and returns the position (`ftell()`), or `-1`. |
-| `MimeType get_mimetype_for_file(char *filename)` | Picks the MIME type from the extension. |
-| `int stream_file_to_client(int client_socket, char *filename)` | Sends the file contents in `BUFFER_SIZE` chunks. Returns `0` when the whole file was sent, or `-1` as soon as a `send()` fails. |
+| `void static_files_serve(int client_fd, const char *path)` | Public. Sends a whole HTTP response for a file, or a 404 if it can't be opened. |
+| `static long file_size(FILE *file)` | Seeks to the end, reads the position with `ftell()`, and rewinds. |
+| `static void send_not_found(int client_fd)` | Builds and sends the 404 response. |
+| `static int send_file_head(int client_fd, const char *path, FILE *file)` | Builds and sends the 200 head: MIME type, `Content-Length` and the `Server-Token` demo header. |
+| `static int send_file_body(int client_fd, FILE *file)` | Sends the file in `BUFFER_SIZE` chunks. Returns `0` when the whole file was sent, or `-1` as soon as a send fails. |
 
 ### From URL path to file
 
@@ -549,7 +671,7 @@ Paths are resolved against the server's **current working directory**, so the re
 
 ### MIME detection
 
-`get_mimetype_for_file()` uses `strrchr(filename, '.')` to find the **last** dot in the whole path, then compares the rest of the string with known extensions. The comparison is case-sensitive:
+`mime_type_from_path()` uses `strrchr(path, '.')` to find the **last** dot in the whole path, then looks the rest of the string up in the `EXTENSIONS` table. The comparison is case-sensitive:
 
 | File name | Text after the last dot | `Content-Type` |
 | --- | --- | --- |
@@ -564,11 +686,11 @@ Paths are resolved against the server's **current working directory**, so the re
 ### Streaming
 
 ```text
-  file on disk                file_buffer[4096]              client socket
- ┌──────────────┐   fread()   ┌──────────────┐    send()    ┌──────────────┐
+  file on disk                chunk[4096]                    client socket
+ ┌──────────────┐   fread()   ┌──────────────┐  send_all()  ┌──────────────┐
  │  the file    │ ──────────▶ │ ≤ 4096 bytes │ ───────────▶ │    fd 4      │
  └──────────────┘             └──────────────┘              └──────────────┘
-        repeat until fread() returns 0, or stop when send() fails
+        repeat until fread() returns 0, or stop when a send fails
 ```
 
 Memory use stays at 4 KB whatever the file size. For example, `bin/image_0001.png` is 2,056,264 bytes, so it is sent as 502 full chunks plus a final chunk of 72 bytes: 503 `send()` calls.
@@ -587,61 +709,59 @@ sequenceDiagram
     C->>K: closes the connection mid-download
     K-->>S: the socket is now broken
     S->>K: send() next chunk
-    Note over K,S: Before: the kernel raises SIGPIPE and its default action kills the process (exit code 141)
-    K-->>S: Now: SIGPIPE is ignored, so send() returns -1 with errno EPIPE or ECONNRESET
-    S->>S: stop streaming, log the error, close(fd), accept() the next client
+    Note over K,S: Without SIG_IGN, the kernel would raise SIGPIPE and kill the process (exit code 141)
+    K-->>S: SIGPIPE is ignored, so send() returns -1 with errno EPIPE or ECONNRESET
+    S->>S: stop streaming, log the error, return to main(), close(fd), accept the next client
 ```
 
-Two changes make this safe:
+Two pieces make this safe:
 
-1. `setup_signals()` in [src/main.c](src/main.c) calls `signal(SIGPIPE, SIG_IGN)`. A write to a broken connection now fails with an error code instead of killing the process.
-2. `stream_file_to_client()` checks the result of every `send()`. On the first failure it stops reading the file, instead of trying to send the rest of a 2 MB file to a dead socket, and returns `-1`.
+1. `signals_setup()` in [src/signals.c](src/signals.c) calls `signal(SIGPIPE, SIG_IGN)`. A write to a broken connection fails with an error code instead of killing the process.
+2. `send_file_body()` checks the result of every `socket_send_all()`. On the first failure it stops reading the file, instead of trying to send the rest of a 2 MB file to a dead socket, and returns `-1`.
 
 The console then shows:
 
 ```text
 Request Method: GET
-Request Path: big.bin
-Reading file: big.bin
-Error sending file: Broken pipe
-File big.bin was not fully sent.
+Request Path: image_0001.png
+Reading file: image_0001.png
+Error sending file: Connection reset by peer
+File image_0001.png was not fully sent.
 Listening for connections...
 ```
 
 ### Notes on the file handling code
 
-- **Each file is opened three times:** in `send_file()` (only to check that it exists), in `get_file_size()` and in `stream_file_to_client()`. `stream_file_to_client()` doesn't check whether its `fopen()` succeeded, so the server crashes if the file is deleted between the first and the third open.
-- **Partial sends aren't retried.** `send()` on a blocking socket normally sends the whole chunk, but it may send fewer bytes if a signal interrupts it. The code treats any non-negative result as a full chunk.
 - **Directories.** On Linux, `fopen()` succeeds on a directory, `ftell()` reports `LONG_MAX` and `fread()` fails. The client gets `200 OK` with `Content-Length: 9223372036854775807` and an empty body.
-- **Every 200 response includes `Server-Token: 987654321`.** It is a test header with no real purpose.
+- **Every 200 response includes `Server-Token: 987654321`.** It is a demo header with no real purpose, defined as `DEMO_HEADER_NAME` and `DEMO_HEADER_VALUE` at the top of [src/handlers/static_files.c](src/handlers/static_files.c).
 
 ---
 
-## 7. Constants, utilities and memory
+## 7. Configuration and memory
 
-### `constants.h`
+### `config.h`
+
+Every setting lives in [include/config.h](include/config.h), so the rest of the code has no magic numbers:
 
 | Constant | Value | Used for |
 | --- | --- | --- |
-| `BUFFER_SIZE` | `4096` | The request buffer, the request line copy, the path buffer, the response buffer and the file chunk buffer. |
+| `SERVER_PORT` | `8080` | The port passed to `tcp_server_open()`. |
+| `LISTEN_BACKLOG` | `3` | The connection queue passed to `listen()`. |
+| `BUFFER_SIZE` | `4096` | The request buffer, the path in `HttpRequest`, the response head buffer and the file chunk buffer. |
 | `SERVER_NAME` | `"AWetServerV1.0"` | The value of the `Server` header. |
-
-### `long_to_string()`
-
-`char *long_to_string(long number)` converts a number to a string allocated with `malloc()`. It calls `snprintf(NULL, 0, ...)` first to find out how many bytes it needs. The caller must `free()` the result. No other code calls it yet.
+| `RESPONSE_MAX_HEADERS` | `20` | The size of the custom header array in `HttpResponse`. |
 
 ### Memory per request
 
 | Buffer | Where | Size | Lives until |
 | --- | --- | --- | --- |
-| `request_buffer` | `main()`, stack | 4,096 B | The end of the loop iteration |
-| `request_line_copy` | `read_request()`, stack | 4,096 B | `read_request()` returns |
-| `path_buffer` | `read_request()`, stack | 4,096 B | `read_request()` returns |
-| `req->path` | `read_request()`, **heap** | Path length + 1 | `free_request()` |
-| `response_buffer` | `send_file()`, stack | 4,096 B | `send_file()` returns |
-| `file_buffer` | `stream_file_to_client()`, stack | 4,096 B | `stream_file_to_client()` returns |
+| `buffer` | `connection_handle()`, stack | 4,096 B | `connection_handle()` returns |
+| `request` (`HttpRequest`) | `connection_handle()`, stack | about 4,100 B | `connection_handle()` returns |
+| `head` | `http_response_send()`, stack | 4,096 B | The head is sent |
+| `chunk` | `send_file_body()`, stack | 4,096 B | The file is sent |
+| `FILE` | `fopen()`, inside the C library | Small | `fclose()` |
 
-`req->path` is the only heap allocation, and `main()` frees it after every request, so serving requests doesn't leak memory.
+The server's own code never calls `malloc()`: every buffer lives on the stack and disappears when its function returns, so there is nothing to free and nothing to leak. Valgrind confirms it, with `0 errors` and `0 bytes in use at exit` after a run that includes 404s, directories, malformed requests and an aborted download.
 
 ---
 
@@ -649,15 +769,16 @@ Listening for connections...
 
 | Situation | What the code does | What happens |
 | --- | --- | --- |
-| Another process is listening on the port | `bind()` fails, then `perror()` and `exit()` | The server stops with `Error while trying to bind socket: Address already in use`. Connections left in `TIME_WAIT` by a previous run no longer cause this. |
-| `accept()` fails | `perror("Accept failed")` and `continue` | The loop goes on. |
+| Another process is listening on the port | `bind()` fails, `tcp_server_open()` prints the error and returns `-1` | `main()` returns 1 after `Error while trying to bind socket: Address already in use`. Connections left in `TIME_WAIT` by a previous run don't cause this. |
+| `accept()` fails | `tcp_server_accept()` prints `Accept failed` and returns `-1` | The loop goes on. |
+| `Ctrl+C` or `SIGTERM` | The handler sets the stop flag and `accept()` returns `EINTR` | The loop ends, the listening socket is closed and the process exits with 0. |
 | A client connects and closes without sending anything | `recv()` returns 0 | The log shows `Client closed connection`. |
-| `recv()` fails | `read_request()` returns -1 | The log shows `Error reading request`. |
-| The request line has no space | `path` is `NULL`, and `fopen(NULL)` fails | 404, and the log shows `Reading file: (null)`. |
+| `recv()` fails | `socket_receive_text()` returns -1 | The log shows `Error reading request` and the reason. |
+| The request line has no space | The parser leaves the method `UNKNOWN` and the path empty, and `fopen("")` fails | 404, and the log shows `Error opening file: No such file or directory`. |
 | The file doesn't exist or can't be read | `fopen()` fails | 404 with a JSON body. A missing permission is also reported as 404, not 403. |
 | The path is a directory | `fopen()` succeeds, the size is wrong | 200 with an invalid `Content-Length` and no body. |
-| The client disconnects during a download | `SIGPIPE` is ignored, so `send()` returns -1 and streaming stops | The log shows `Error sending file: Broken pipe` and the server serves the next client. |
-| `Ctrl+C` or `SIGTERM` | The handler sets `keep_running = 0` and `accept()` returns `EINTR` | The loop ends, the listening socket is closed and the process exits with 0. |
+| The response head doesn't fit in `BUFFER_SIZE` | `http_response_write_head()` returns 0 | Nothing is sent, and the log shows `Response head doesn't fit in 4096 bytes`. |
+| The client disconnects during a download | `SIGPIPE` is ignored, so `send()` returns -1 and streaming stops | The log shows `Error sending file: Broken pipe` (or `Connection reset by peer`) and the server serves the next client. |
 
 ---
 
@@ -665,30 +786,34 @@ Listening for connections...
 
 ```mermaid
 flowchart LR
-    S["src/*.c"] -- "gcc -Iinclude -Wall -g -c" --> O["build/*.o"]
+    S["src/**/*.c"] -- "gcc -Iinclude -Wall -Wextra -g -MMD -MP -c" --> O["build/**/*.o"]
+    S -. "-MMD -MP" .-> D["build/**/*.d<br/>headers each file uses"]
     O -- "gcc (link)" --> E["bin/server"]
-    I["include/*.h"] -.->|"included by the sources,<br/>not tracked by make"| S
+    I["include/**/*.h"] -.->|"listed in the .d files,<br/>so make tracks them"| S
 ```
 
 | Variable | Value | Meaning |
 | --- | --- | --- |
 | `CC` | `gcc` | Compiler. |
-| `CFLAGS` | `-Iinclude -Wall -g` | Header search path, common warnings, debug symbols for gdb. |
-| `SRCS` | Every `.c` under `src/` | Found with `find`, so new source files are compiled automatically. |
-| `OBJS` | `build/<name>.o` for each source | Built with the pattern rule `build/%.o: src/%.c`. |
+| `CFLAGS` | `-Iinclude -Wall -Wextra -g` | Header search path, warnings, debug symbols for gdb. |
+| `DEPFLAGS` | `-MMD -MP` | gcc writes a `.d` file next to each object with the headers that source includes. |
+| `SRCS` | Every `.c` under `src/`, subfolders included | Found with `find`, so new source files are compiled automatically. |
+| `OBJS` | `build/<path>.o` for each source | `src/http/request.c` becomes `build/http/request.o`. |
+| `DEPS` | `build/<path>.d` for each object | Included at the end of the Makefile with `-include`. |
 | `TARGET` | `bin/server` | The final executable. |
 
 | Command | Effect |
 | --- | --- |
-| `make` | Compiles the changed `.c` files and links `bin/server`. |
-| `make clean` | Deletes `build/` **and the whole `bin/` directory**. |
+| `make` | Compiles the sources that changed, or that include a header that changed, and links `bin/server`. |
+| `make clean` | Deletes `build/` and `bin/server`. The demo site in `bin/` stays. |
+
+Header tracking in practice: after `touch include/http/mime.h`, `make` recompiles exactly the three files that include it: `http/mime.c`, `http/response.c` and `handlers/static_files.c`.
 
 ### Things to watch out for
 
-- **Changing a header doesn't trigger a rebuild.** The pattern rule only depends on the `.c` file. After you edit `constants.h`, plain `make` reports nothing to do. Use `rm -rf build && make` instead, or apply the [suggested fix](#track-header-dependencies-in-the-makefile).
-- **`make clean` deletes the sample site**, because `index.html`, `styles.css`, `pages/`, `images/`, `samples/` and the 2 MB image live in `bin/` next to the executable. Restore them with `git checkout -- bin`.
+- **The `-include $(DEPS)` line must stay at the end of the Makefile.** If it came before `all`, the first rule of a `.d` file would become the default target.
 - **`bin/server` is tracked by git**, so every rebuild shows up as a modified file in `git status`.
-- **`compile_flags.txt`** contains `-Iinclude` so that clangd and other editor tools can find the headers.
+- **`compile_flags.txt`** contains `-Iinclude` so that clangd and other editor tools can find the headers, such as `"http/request.h"`.
 
 ---
 
@@ -714,19 +839,41 @@ printf 'HEAD /index.html HTTP/1.1\r\n\r\n' | nc -q 2 localhost 8080   # the body
 printf 'HELLO\r\n\r\n' | nc -q 2 localhost 8080                       # malformed request line, returns 404
 ```
 
+### Testing the parser without a network
+
+`http_request_parse()` only reads memory, so a tiny program can call it directly. The [parsing results](#parsing-results) table was made this way:
+
+```c
+// parse_test.c, next to the Makefile
+#include <stdio.h>
+#include "http/request.h"
+
+int main(void) {
+    HttpRequest request;
+    http_request_parse("GET /pages/status.html HTTP/1.1\r\n", &request);
+    printf("%s \"%s\"\n", http_method_name(request.method), request.path);
+    return 0;
+}
+```
+
+```bash
+gcc -Iinclude parse_test.c src/http/request.c src/http/method.c -o parse_test
+./parse_test        # prints: GET "pages/status.html"
+```
+
 ### With strace
 
 See [What the operating system sees](#what-the-operating-system-sees) for a full example.
 
 ### With gdb
 
-The Makefile compiles with `-g`, so you can stop the server in the middle of a request and step through it. The memory addresses in your session will differ:
+The Makefile compiles with `-g`, so you can stop the server in the middle of a request and step through it. The backtrace shows the layers at work: `main()` calls `connection_handle()`, which calls `static_files_serve()`. The memory addresses in your session will differ:
 
 ```text
 $ cd bin
 $ gdb -q ./server
-(gdb) break send_file
-Breakpoint 1 at 0x1551: file src/file_handler.c, line 10.
+(gdb) break static_files_serve
+Breakpoint 1 at 0x1d77: file src/handlers/static_files.c, line 59.
 (gdb) run
 Server initialized on port 8080
 
@@ -734,12 +881,14 @@ Listening for connections...
 Request Method: GET
 Request Path: index.html
                                   ← from another terminal: curl http://localhost:8080/index.html
-Breakpoint 1, send_file (client_socket=4, filename=0x55555555b2b0 "index.html") at src/file_handler.c:10
-10      void send_file(int client_socket, char *filename) {
+Breakpoint 1, static_files_serve (client_fd=4, path=0x7fffffffb994 "index.html") at src/handlers/static_files.c:59
+59          printf("Reading file: %s\n", path);
 (gdb) next
-15          printf("Reading file: %s \n", filename);
-(gdb) print filename
-$1 = 0x55555555b2b0 "index.html"
+61          FILE *file = fopen(path, "rb");
+(gdb) bt
+#0  static_files_serve (client_fd=4, path=0x7fffffffb994 "index.html") at src/handlers/static_files.c:61
+#1  0x0000555555555afd in connection_handle (client_fd=4) at src/handlers/connection.c:37
+#2  0x0000555555555974 in main () at src/main.c:28
 (gdb) continue
 ```
 
@@ -747,14 +896,14 @@ $1 = 0x55555555b2b0 "index.html"
 
 ## 11. Extending the server
 
-Each recipe below is a **suggested change** that is not in the repository yet.
+Each recipe below is a **suggested change** that is not in the repository yet. Thanks to the layers, each one touches only one or two files.
 
 ### Add a MIME type
 
-Add a value to the enum, its string and its extension. For JavaScript:
+For JavaScript, add a value to the enum, its string and its extension:
 
 ```c
-// include/http_response.h
+// include/http/mime.h
 typedef enum {
     MIME_TEXT_HTML,
     MIME_TEXT_CSS,
@@ -764,107 +913,110 @@ typedef enum {
     MIME_TEXT_JAVASCRIPT
 } MimeType;
 
-// src/http_response.c, inside get_mime_string()
-case MIME_TEXT_JAVASCRIPT: return "text/javascript; charset=UTF-8";
+// src/http/mime.c, in the EXTENSIONS table
+{ ".js", MIME_TEXT_JAVASCRIPT },
 
-// src/file_handler.c, inside get_mimetype_for_file()
-} else if (strcmp(file_extension, ".js") == 0) {
-    return MIME_TEXT_JAVASCRIPT;
-}
+// src/http/mime.c, inside mime_type_string()
+case MIME_TEXT_JAVASCRIPT: return "text/javascript; charset=UTF-8";
 ```
+
+If you forget the `case`, the compiler warns: `enumeration value 'MIME_TEXT_JAVASCRIPT' not handled in switch`. An extension for a type that already exists, such as `.txt`, only needs the table row.
 
 ### Serve `index.html` for `/`
 
-In `main.c`, before calling `send_file()`:
+In `connection_handle()`, replace the last line:
 
 ```c
-char *path = request.path;
-if (path != NULL && path[0] == '\0') {
-    path = "index.html";   // "GET /" serves the home page
-}
-send_file(new_socket, path);
+// src/handlers/connection.c
+const char *path = (request.path[0] == '\0') ? "index.html" : request.path;
+static_files_serve(client_fd, path);
 ```
 
 ### Ignore the query string
 
-In `main.c`, after `read_request()` (`main.c` also needs `#include <string.h>`):
+In `connection_handle()`, after `http_request_parse()` (the file also needs `#include <string.h>`):
 
 ```c
-if (request.path != NULL) {
-    char *query = strchr(request.path, '?');
-    if (query != NULL) {
-        *query = '\0';   // "index.html?v=1" becomes "index.html"
-    }
+// src/handlers/connection.c
+char *query = strchr(request.path, '?');
+if (query != NULL) {
+    *query = '\0'; // "index.html?v=1" becomes "index.html"
 }
 ```
 
 ### Answer `HEAD` without a body
 
-Give `send_file()` a flag and skip the streaming step when it is false:
+Give `static_files_serve()` a flag and skip the body when it is false:
 
 ```c
-// include/file_handler.h and src/file_handler.c
-void send_file(int client_socket, char *filename, int include_body);
+// include/handlers/static_files.h and src/handlers/static_files.c
+void static_files_serve(int client_fd, const char *path, bool include_body);
 
-    // in send_file(), replace the streaming call with:
-    int result = 0;
-    if (include_body) {
-        result = stream_file_to_client(client_socket, filename);
+    // in static_files_serve():
+    int result = send_file_head(client_fd, path, file);
+    if (result == 0 && include_body) {
+        result = send_file_body(client_fd, file);
     }
 
-// src/main.c
-send_file(new_socket, request.path, request.method != HTTP_METHOD_HEAD);
+// src/handlers/connection.c
+static_files_serve(client_fd, request.path, request.method != HTTP_METHOD_HEAD);
 ```
 
 ### Block unsafe paths
 
-Reject absolute paths and `..` segments before you touch the disk, and answer with `403 Forbidden`. This check is strict on purpose: it also rejects harmless names such as `a..b`.
+Reject absolute paths and `..` segments before you touch the disk, and answer with `403 Forbidden`. This check is strict on purpose: it also rejects harmless names such as `a..b`. `HTTP_STATUS_FORBIDDEN` already has its reason phrase.
 
 ```c
-// src/main.c
-static int is_safe_path(const char *path) {
-    return path != NULL
-        && path[0] != '/'               // no absolute paths ("GET //etc/passwd")
-        && strstr(path, "..") == NULL;  // no parent directories ("GET /../secret")
+// src/handlers/static_files.c (also needs #include <stdbool.h> and <string.h>)
+static bool is_safe_path(const char *path) {
+    return path[0] != '/'                  // no absolute paths ("GET //etc/passwd")
+        && strstr(path, "..") == NULL;     // no parent directories ("GET /../secret")
 }
 
-    // in the main loop, instead of calling send_file() directly:
-    if (!is_safe_path(request.path)) {
-        HttpResponse res;
-        char buffer[BUFFER_SIZE];
-        response_init(&res, HTTP_FORBIDDEN, MIME_APPLICATION_JSON);
-        response_set_body(&res, "{\"Error 403\": \"Forbidden.\"}");
-        int length = get_response_size(&res, buffer, sizeof(buffer));
-        send(new_socket, buffer, length, 0);
-    } else {
-        send_file(new_socket, request.path);
+static void send_forbidden(int client_fd) {
+    HttpResponse response;
+    http_response_init(&response, HTTP_STATUS_FORBIDDEN, MIME_APPLICATION_JSON);
+    http_response_set_body(&response, "{\"Error 403\": \"Forbidden.\"}");
+    http_response_send(client_fd, &response);
+}
+
+    // at the start of static_files_serve(), before fopen():
+    if (!is_safe_path(path)) {
+        send_forbidden(client_fd);
+        return;
     }
 ```
 
-Also add `case HTTP_FORBIDDEN: return "Forbidden";` to `get_status_phrase()`, or the status line will say `403 Unknown`.
+### Add a route that isn't a file
 
-### Track header dependencies in the Makefile
+A route that answers from code, such as `/health`, goes in the handler layer. The HTTP and network layers don't change:
 
-Ask gcc to write a `.d` dependency file next to each object, and include those files. The `-include` line must be at the **end** of the Makefile. If it comes before `all`, the first rule in the `.d` files becomes the default target.
+```c
+// src/handlers/connection.c (also needs #include <string.h> and "http/response.h")
+static void send_health(int client_fd) {
+    HttpResponse response;
+    http_response_init(&response, HTTP_STATUS_OK, MIME_APPLICATION_JSON);
+    http_response_set_body(&response, "{\"status\": \"ok\"}");
+    http_response_send(client_fd, &response);
+}
 
-```make
-CFLAGS = -Iinclude -Wall -g -MMD -MP
-DEPS = $(OBJS:.o=.d)
-
-# ... the rest of the Makefile ...
-
--include $(DEPS)
+    // in connection_handle(), instead of the last line:
+    if (strcmp(request.path, "health") == 0) {
+        send_health(client_fd);
+    } else {
+        static_files_serve(client_fd, request.path);
+    }
 ```
 
-After this change, editing `include/constants.h` rebuilds exactly the four sources that include it.
+When there are several routes, move this choice into its own `handlers/router.c`.
 
 ### Handle several clients at once
 
-The server is iterative: one slow client blocks everyone else. The usual next steps, from simplest to most scalable:
+The server is iterative: one slow client blocks everyone else. All the per-client work is inside `connection_handle()`, so only the loop in `main.c` has to change. The usual next steps, from simplest to most scalable:
 
-1. **`fork()` per connection.** The child process handles the client and exits, while the parent goes back to `accept()`.
-2. **One thread per connection** with `pthread_create()`.
-3. **An event loop** with `poll()` or `epoll()`, where a single thread serves many non-blocking sockets.
+1. **`fork()` per connection.** The child process calls `connection_handle()`, closes the socket and exits, while the parent closes its copy of the socket and goes back to `accept()`.
+2. **One thread per connection** with `pthread_create()`, passing the client socket to a thread that calls `connection_handle()`.
+3. **An event loop** with `poll()` or `epoll()`, where a single thread serves many non-blocking sockets. This one changes the handlers too, because a request may arrive in pieces.
 
 ---
 
@@ -872,12 +1024,10 @@ The server is iterative: one slow client blocks everyone else. The usual next st
 
 | Issue | Location | Effect | Fix |
 | --- | --- | --- | --- |
-| Paths not sanitized | [src/main.c:99](src/main.c#L99) | Any file the process can read is reachable with `..` or a leading `//`. | [Block unsafe paths](#block-unsafe-paths). |
-| `HEAD` responses include the body | [src/main.c:99](src/main.c#L99) | Breaks the HTTP rules for `HEAD`. | [Skip the body](#answer-head-without-a-body). |
-| No phrases for 401 and 403 | [src/http_response.c:5](src/http_response.c#L5) | The status line would say `Unknown`. | Add the two `case`s. |
-| `NULL` path passed to `send_file()` | [src/main.c:99](src/main.c#L99) | Only works because `fopen(NULL)` fails. | Check `request.path` before the call. |
-| Unchecked skip in `parse_path()` | [src/http_request.c:117](src/http_request.c#L117) | Reads past the end of the string for a line like `"GET "`. | Check that the path starts with `/`. |
-| Directories are served as files | [src/file_handler.c:33](src/file_handler.c#L33) | 200 with an invalid `Content-Length`. | Use `stat()` and check `S_ISREG()`. |
-| `fopen()` not checked when streaming | [src/file_handler.c:85](src/file_handler.c#L85) | Crash if the file disappears between the opens. | Open the file once and pass the `FILE *`. |
-| Header changes not tracked | [Makefile](Makefile) | Edits to `.h` files need a manual rebuild. | [Add `-MMD -MP`](#track-header-dependencies-in-the-makefile). |
-| `make clean` removes the sample site | [Makefile:44](Makefile#L44) | The demo site in `bin/` is deleted. | Keep the site in its own directory, or delete only `bin/server`. |
+| Paths not sanitized | [src/handlers/static_files.c:61](src/handlers/static_files.c#L61) | Any file the process can read is reachable with `..` or a leading `//`. | [Block unsafe paths](#block-unsafe-paths). |
+| `HEAD` responses include the body | [src/handlers/connection.c:37](src/handlers/connection.c#L37) | Breaks the HTTP rules for `HEAD`. | [Skip the body](#answer-head-without-a-body). |
+| Malformed request lines get 404 | [src/handlers/connection.c:37](src/handlers/connection.c#L37) | `HELLO` should get `400 Bad Request`. | Make `http_request_parse()` return whether the line was valid, and answer 400 when it wasn't. |
+| Query strings are part of the path | [src/http/request.c:14](src/http/request.c#L14) | `index.html?v=1` returns 404. | [Ignore the query string](#ignore-the-query-string). |
+| Directories are served as files | [src/handlers/static_files.c:36](src/handlers/static_files.c#L36) | 200 with an invalid `Content-Length`. | Use `fstat(fileno(file), ...)` and check `S_ISREG()`. |
+| Only one `recv()` per request | [src/handlers/connection.c:19](src/handlers/connection.c#L19) | A request split across TCP packets, or larger than 4 KB, is cut. | Keep receiving until the empty line `\r\n\r\n`. |
+| `bin/server` tracked by git | [.gitignore](.gitignore) | Every rebuild changes a tracked file. | Add `bin/server` to `.gitignore` and run `git rm --cached bin/server`. |

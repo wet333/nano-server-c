@@ -76,8 +76,8 @@
                         </tbody>
                     </table>
                 </div>
-                <p>For <code>401</code> and <code>403</code>, <code>get_status_phrase()</code> doesn't even have a reason yet: it would return <code>Unknown</code>.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/file_handler.c</code>: <code>send_file()</code> chooses <code>200</code> or <code>404</code>. The reasons come from <code>get_status_phrase()</code> in <code>src/http_response.c</code>.</p>
+                <p>The server already knows the reason for every code in this table, but no code path sends them yet.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/handlers/static_files.c</code>: <code>static_files_serve()</code> chooses <code>200</code> or <code>404</code>. The reasons come from <code>http_status_reason()</code> in <code>src/http/status.c</code>.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>

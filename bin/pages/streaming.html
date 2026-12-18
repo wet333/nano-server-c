@@ -67,7 +67,7 @@
 
                 <h2>If the Client Leaves Early</h2>
                 <p>If you close this page while the picture is still downloading, the server's next <code>send()</code> fails. The server writes <code>Error sending file: Broken pipe</code> to its log, stops sending and moves on to the next client. Before a recent fix, this crashed the whole server.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/file_handler.c</code>: <code>get_file_size()</code> measures the file for <code>Content-Length</code>, and <code>stream_file_to_client()</code> sends it in pieces of <code>BUFFER_SIZE</code> bytes.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/handlers/static_files.c</code>: <code>file_size()</code> measures the file for <code>Content-Length</code>, and <code>send_file_body()</code> sends it in pieces of <code>BUFFER_SIZE</code> bytes.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>

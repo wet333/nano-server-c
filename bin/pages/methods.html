@@ -62,10 +62,10 @@
                 <p>Look at the terminal where the server is running while you press the button. Each request shows up as <code>Request Method: POST</code> and so on, and <code>BREW</code> shows up as <code>Request Method: UNKNOWN</code>.</p>
 
                 <h2>Why Are They All the Same?</h2>
-                <p><code>parse_method()</code> turns the first word into one of eight values, and <code>main.c</code> writes it to the log. Then it calls <code>send_file()</code> whatever the method is. The body sent with <code>POST</code>, <code>PUT</code> and <code>PATCH</code> is never read.</p>
+                <p><code>http_method_parse()</code> turns the first word into one of eight values, and <code>connection_handle()</code> writes it to the log. Then it calls <code>static_files_serve()</code> whatever the method is. The body sent with <code>POST</code>, <code>PUT</code> and <code>PATCH</code> is never read.</p>
                 <p>For <code>HEAD</code>, the server sends the whole file anyway. HTTP says a <code>HEAD</code> response has no body, so your browser throws those bytes away, and the table shows 0.</p>
                 <p>A complete server would save the body of a <code>PUT</code>, delete a file on <code>DELETE</code>, and answer <code>OPTIONS</code> with an <code>Allow</code> header. This one only reads files.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/http_request.c</code>: <code>parse_method()</code>. The log line is written in <code>src/main.c</code>.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/http/method.c</code>: <code>http_method_parse()</code>. The log line is written in <code>src/handlers/connection.c</code>.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>

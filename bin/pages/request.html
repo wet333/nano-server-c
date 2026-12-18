@@ -82,7 +82,7 @@
                     <li>Query strings: <code>/index.html?v=1</code> asks for a file named <code>index.html?v=1</code>, which doesn't exist. Try it above.</li>
                     <li>Percent-encoding: <code>%20</code> isn't turned back into a space.</li>
                 </ul>
-                <p class="forge"><strong>In the code</strong> <code>src/http_request.c</code>: <code>read_request()</code> reads the request, and <code>parse_method()</code> and <code>parse_path()</code> split the first line.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/http/request.c</code>: <code>http_request_parse()</code> splits the first line into the method and the path. <code>src/net/socket_io.c</code> reads the bytes from the socket.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>

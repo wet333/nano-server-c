@@ -60,7 +60,7 @@
                 <h2>Every Other File</h2>
                 <p>Any other extension, or no extension at all, gets <code>text/plain; charset=UTF-8</code>. That includes <code>.js</code>, <code>.svg</code> and <code>.gif</code> files. In 1996 every homepage had animated GIFs; this server would label them as plain text, so the background images of this castle are PNG files instead.</p>
                 <p>The check is case-sensitive: <code>PHOTO.PNG</code> would be labelled as plain text too.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/file_handler.c</code>: <code>get_mimetype_for_file()</code> reads the extension, and <code>get_mime_string()</code> in <code>src/http_response.c</code> turns it into the header value.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/http/mime.c</code>: <code>mime_type_from_path()</code> reads the extension, and <code>mime_type_string()</code> turns it into the header value.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>

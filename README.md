@@ -2,7 +2,7 @@
 
 A minimal HTTP/1.1 static file server written from scratch in C, using only the C standard library and POSIX sockets.
 
-Nano Server C is a learning project. It shows what a web server does under the hood: it opens a TCP socket, reads raw bytes from a client, parses the HTTP request line and writes a well-formed HTTP response back. The whole server is under 600 lines of C and has no external dependencies.
+Nano Server C is a learning project. It shows what a web server does under the hood: it opens a TCP socket, reads raw bytes from a client, parses the HTTP request line and writes a well-formed HTTP response back. The whole server is under 800 lines of C, comments included, split into small modules with one job each, and it has no external dependencies.
 
 For a walkthrough of the internals, with diagrams, see the [technical documentation](Docs.md).
 
@@ -48,8 +48,7 @@ File index.html sent.
 Listening for connections...
 ```
 
-> [!WARNING]
-> `make clean` deletes the whole `bin/` directory, including the sample site. Restore it with `git checkout -- bin`.
+`make clean` deletes the `build/` directory and `bin/server`. The demo site in `bin/` stays.
 
 ## How it works
 
@@ -73,12 +72,12 @@ Listening for connections...
     │                                                │  close(), then back to accept()
 ```
 
-1. **Startup.** `init_server()` creates an IPv4 TCP socket, binds it to port 8080 on all network interfaces and starts listening.
-2. **Accept.** The main loop in `main.c` blocks on `accept()` and handles one client at a time.
-3. **Read and parse.** `read_request()` reads up to 4 KB from the socket and parses the first line of the request into an `HttpRequest` struct with the method and the path.
+1. **Startup.** `tcp_server_open()` creates an IPv4 TCP socket, binds it to port 8080 on all network interfaces and starts listening.
+2. **Accept.** The main loop in `main.c` blocks on `tcp_server_accept()` and handles one client at a time.
+3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket, and `http_request_parse()` turns the first line of the request into an `HttpRequest` struct with the method and the path.
 4. **Resolve the path.** The leading `/` is removed and the path is opened relative to the server's working directory. For example, `/pages/status.html` becomes `./pages/status.html`.
-5. **Respond.** `send_file()` fills an `HttpResponse` struct, serializes the status line and headers, and sends them. Then `stream_file_to_client()` sends the file body in 4 KB chunks. If the file can't be opened, the server sends a 404 response instead.
-6. **Close.** The server closes the connection (`Connection: close`) and waits for the next client.
+5. **Respond.** `static_files_serve()` opens the file once, fills an `HttpResponse` struct, and `http_response_send()` sends the status line and headers. Then the file body follows in 4 KB chunks. If the file can't be opened, the server sends a 404 response instead.
+6. **Close.** `main.c` closes the connection (`Connection: close`) and waits for the next client.
 
 ## HTTP protocol support
 
@@ -106,8 +105,8 @@ This section lists which parts of HTTP the server implements. ✅ means implemen
 | `Content-Type` | ✅ | Chosen from the file extension. See [MIME types](#mime-types). |
 | `Content-Length` | ✅ | The size of the file in bytes. |
 | `Connection: close` | ✅ | One request per connection. Keep-alive is not supported. |
-| `Server` | ✅ | `AWetServerV1.0`, defined in `include/constants.h`. |
-| Custom headers | ✅ | Up to 20 per response with `response_add_header()`. Every `200` response includes a demo header, `Server-Token: 987654321`. |
+| `Server` | ✅ | `AWetServerV1.0`, defined in `include/config.h`. |
+| Custom headers | ✅ | Up to 20 per response with `http_response_add_header()`. Every `200` response includes a demo header, `Server-Token: 987654321`. |
 | `HEAD` without a body | ❌ | `HEAD` responses include the full body. |
 | Chunked transfer encoding | ❌ | The file is sent in 4 KB pieces, but as a normal body with `Content-Length`, not with `Transfer-Encoding: chunked`. |
 | `Date`, caching (`ETag`, `Last-Modified`), `Range`, compression | ❌ | Not implemented. |
@@ -124,7 +123,7 @@ This section lists which parts of HTTP the server implements. ✅ means implemen
 | `.png` | `image/png` |
 | Any other extension, or no extension | `text/plain; charset=UTF-8` |
 
-To add a type, add a value to the `MimeType` enum and update `get_mime_string()` in [src/http_response.c](src/http_response.c) and `get_mimetype_for_file()` in [src/file_handler.c](src/file_handler.c).
+Everything about MIME types lives in [src/http/mime.c](src/http/mime.c). To support a new extension, add a row to the `EXTENSIONS` table. If the type itself is new, also add a value to the `MimeType` enum in [include/http/mime.h](include/http/mime.h) and its string to `mime_type_string()`. The compiler warns you if you forget the string.
 
 ### Example responses
 
@@ -158,39 +157,60 @@ Server: AWetServerV1.0
 
 ## Project structure
 
+The code is split into layers. Each layer only uses the layers below it:
+
+```text
+main.c, signals.c      the program: start, accept loop, Ctrl+C
+      │
+handlers/              what the server does with a request
+      │
+http/                  the HTTP protocol: parse requests, build responses
+      │
+net/                   TCP sockets: open, accept, receive, send
+```
+
 ```text
 nano-server-c/
 ├── src/
-│   ├── main.c            # Entry point: accept loop, request logging, calls send_file()
-│   ├── server.c          # Socket setup: socket(), bind(), listen()
-│   ├── http_request.c    # Reads the request and parses the method and path
-│   ├── http_response.c   # Response struct, status phrases, MIME strings, header serialization
-│   ├── file_handler.c    # Opens files, picks the MIME type, sends files to the client
-│   └── utils.c           # long_to_string() helper (not used yet)
-├── include/              # A header for each module, plus constants.h
-├── bin/                  # The compiled server and the demo site it serves
-│   ├── index.html        # Home page: the map of all chambers
-│   ├── pages/            # One page per HTTP feature
-│   ├── styles.css        # The one stylesheet for every page
-│   ├── images/           # Parchment and stone background tiles (PNG)
-│   ├── image_0001.png    # 2 MB image for the streaming demo
-│   └── samples/          # info.json and notes.txt, to test other MIME types
-├── build/                # Object files (generated, ignored by git)
-├── DESIGN.md             # Design decisions for the demo site
+│   ├── main.c                # Entry point: open the socket, accept loop, shut down
+│   ├── signals.c             # Ctrl+C and SIGTERM request a clean stop, SIGPIPE is ignored
+│   ├── net/
+│   │   ├── tcp_server.c      # socket(), bind(), listen(), accept(), close()
+│   │   └── socket_io.c       # Receive text, send every byte of a buffer
+│   ├── http/
+│   │   ├── method.c          # "GET" ⇄ HTTP_METHOD_GET
+│   │   ├── status.c          # 404 → "Not Found"
+│   │   ├── mime.c            # ".css" → "text/css; charset=UTF-8"
+│   │   ├── request.c         # Parses the request line (no I/O)
+│   │   └── response.c        # Builds, serializes and sends a response
+│   └── handlers/
+│       ├── connection.c      # One client: receive, parse, log, respond
+│       └── static_files.c    # A file from disk: 200 and its bytes, or 404
+├── include/                  # One header per module, same folders as src/, plus config.h
+├── bin/                      # The compiled server and the demo site it serves
+│   ├── index.html            # Home page: the map of all chambers
+│   ├── pages/                # One page per HTTP feature
+│   ├── styles.css            # The one stylesheet for every page
+│   ├── images/               # Parchment and stone background tiles (PNG)
+│   ├── image_0001.png        # 2 MB image for the streaming demo
+│   └── samples/              # info.json and notes.txt, to test other MIME types
+├── build/                    # Object files and dependency files (generated, ignored by git)
+├── DESIGN.md                 # Design decisions for the demo site
 ├── Makefile
-└── compile_flags.txt     # Include path for clangd and other editor tools
+└── compile_flags.txt         # Include path for clangd and other editor tools
 ```
 
 ## Configuration
 
-The server has no command-line options. All settings are constants in the source code, so you must rebuild after you change them. `make` doesn't detect changes to header files, so after you edit `include/constants.h`, run `rm -rf build && make`.
+The server has no command-line options. All settings are constants in [include/config.h](include/config.h). After you change one, run `make`: it recompiles every source file that includes that header.
 
-| Setting | Location | Default |
+| Setting | Constant | Default |
 | --- | --- | --- |
-| Port | `init_server(8080)` in [src/main.c](src/main.c) | `8080` |
-| Buffer size for requests and file chunks | `BUFFER_SIZE` in [include/constants.h](include/constants.h) | `4096` bytes |
-| `Server` header value | `SERVER_NAME` in [include/constants.h](include/constants.h) | `AWetServerV1.0` |
-| Pending connection queue | `listen(..., 3)` in [src/server.c](src/server.c) | `3` |
+| Port | `SERVER_PORT` | `8080` |
+| Pending connection queue | `LISTEN_BACKLOG` | `3` |
+| Buffer size for requests, response heads and file chunks | `BUFFER_SIZE` | `4096` bytes |
+| `Server` header value | `SERVER_NAME` | `AWetServerV1.0` |
+| Custom headers per response | `RESPONSE_MAX_HEADERS` | `20` |
 
 ## Limitations and known issues
 

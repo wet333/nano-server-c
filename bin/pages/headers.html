@@ -47,7 +47,7 @@
                             <tr><th scope="row"><code>Content-Type</code></th><td><code>text/html; charset=UTF-8</code></td><td>What kind of file the body is. See <a href="mime.html">Chamber 5</a>.</td></tr>
                             <tr><th scope="row"><code>Content-Length</code></th><td>The size of the file in bytes</td><td>How many bytes of body to expect. See <a href="streaming.html">Chamber 6</a>.</td></tr>
                             <tr><th scope="row"><code>Connection</code></th><td><code>close</code></td><td>The server closes the connection after this response.</td></tr>
-                            <tr><th scope="row"><code>Server</code></th><td><code>AWetServerV1.0</code></td><td>The server's name, from <code>SERVER_NAME</code> in <code>constants.h</code>.</td></tr>
+                            <tr><th scope="row"><code>Server</code></th><td><code>AWetServerV1.0</code></td><td>The server's name, from <code>SERVER_NAME</code> in <code>config.h</code>.</td></tr>
                             <tr><th scope="row"><code>Server-Token</code></th><td><code>987654321</code></td><td>A custom header, sent with <code>200</code> responses only. It has no meaning: it shows that custom headers work.</td></tr>
                         </tbody>
                     </table>
@@ -66,7 +66,7 @@
                 <h2>Connection: close</h2>
                 <p>HTTP/1.1 lets a browser send many requests over one connection. This server doesn't support that: it closes the connection after every response, so the browser has to open a new connection for each file. This page alone needed several: one for the page, one for the stylesheet and one for each background image.</p>
                 <p>The server also handles one client at a time. While it sends a large file to one client, the others wait in a short queue, set up by <code>listen()</code>.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/http_response.c</code>: <code>get_response_size()</code> writes the status line and the headers, and <code>response_add_header()</code> adds custom ones, up to 20.</p>
+                <p class="forge"><strong>In the code</strong> <code>src/http/response.c</code>: <code>http_response_write_head()</code> writes the status line and the headers, and <code>http_response_add_header()</code> adds custom ones, up to 20.</p>
 
                 <nav class="ring" aria-label="Previous and next chamber">
                     <p class="ring__title">More Chambers</p>
