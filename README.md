@@ -1,42 +1,138 @@
 # Nano Server C
 
-A minimal HTTP/1.1 static file server written from scratch in C, using only the C standard library and POSIX sockets.
+A small web server, written from scratch in C.
 
-Nano Server C is a learning project. It shows what a web server does under the hood: it opens a TCP socket, reads raw bytes from a client, parses the HTTP request line and writes a well-formed HTTP response back. The whole server is under 1,200 lines of C, comments included, split into small modules with one job each, and it has no external dependencies.
+- It serves static files over HTTP/1.1.
+- It uses only the C standard library and POSIX sockets. It has no other dependencies.
+- It is under 1,200 lines of C, comments included.
+- It is a learning project. Do not use it in production.
 
-For a walkthrough of the internals, with diagrams, see the [technical documentation](Docs.md).
+## Contents
 
-## Features
+1. [What it is](#what-it-is)
+2. [Quick start](#quick-start)
+3. [The demo site](#the-demo-site)
+4. [The log](#the-log)
+5. [Tests](#tests)
+6. [How it works](#how-it-works)
+7. [HTTP support](#http-support)
+8. [Configuration](#configuration)
+9. [Limitations](#limitations)
+10. [Words used in this README](#words-used-in-this-readme)
 
-- Serves static files from one folder, `DOCUMENT_ROOT` in `config.h`. By default it is the directory the server is started in.
-- Parses the HTTP request line to get the method and the requested path.
-- Builds HTTP/1.1 responses with a status line and the `Content-Type`, `Content-Length`, `Connection` and `Server` headers.
-- Picks the `Content-Type` from the file extension (HTML, CSS, JSON, PNG and plain text).
-- Sends files in 4 KB blocks, so a large file is never loaded fully into memory.
-- Returns `404 Not Found` with a JSON body when the requested file doesn't exist.
-- Comes with tests: `make test` runs one test program per module, without a test library.
+## What it is
+
+Nano Server C shows what a web server does under the hood.
+
+It does four things:
+
+1. It opens a TCP socket.
+2. It reads raw bytes from a client.
+3. It reads the first line of the HTTP request.
+4. It writes an HTTP response back.
+
+The code is split into small modules. Each module has one job.
+
+Do you want the details? Read the [technical documentation](Docs.md). It has diagrams.
+
+### Features
+
+- **Static files.** It serves files from one folder. By default, this is the folder you start the server in.
+- **Request line.** It reads the method and the path from the first line of the request.
+- **Responses.** It sends HTTP/1.1 responses with these headers: `Content-Type`, `Content-Length`, `Connection` and `Server`.
+- **File types.** It picks the `Content-Type` from the file extension. It knows HTML, CSS, JSON, PNG and plain text.
+- **Large files.** It sends files in 4 KB blocks. A large file is never loaded fully into memory.
+- **Missing files.** It answers `404 Not Found`, with a JSON body.
+- **Tests.** `make test` runs one test program per module. It needs no test library.
 
 ## Quick start
 
-You need Linux or macOS, `gcc` and `make`.
+You need:
+
+- Linux or macOS
+- `gcc`
+- `make`
+
+### Start the server
+
+**Step 1.** Compile the server. This creates `bin/server`.
 
 ```bash
-make          # compiles src/ into bin/server
-cd bin
-./server      # listens on port 8080
+make
 ```
 
-Open <http://localhost:8080/index.html> in a browser, or use curl:
+**Step 2.** Go to the `bin` folder.
+
+```bash
+cd bin
+```
+
+**Step 3.** Start the server. It listens on port 8080.
+
+```bash
+./server
+```
+
+### Open a page
+
+Open this address in your browser: <http://localhost:8080/index.html>
+
+Or use curl:
 
 ```bash
 curl -i http://localhost:8080/index.html
 ```
 
-The `bin/` directory also holds a demo site: the documentation of the server, served by the server itself. Its home page explains the architecture with four diagrams drawn by [Mermaid](https://mermaid.js.org/): the system context, the module dependencies (click a module to see what it calls and what calls it), one request from connect to close, and the main loop. Six more pages cover the HTTP features the server implements (the request line, methods, status codes, headers, content types and streaming a 2 MB file), each with a diagram of its code path and a button that sends a real request and shows the real answer. Mermaid is vendored in `bin/vendor/`, so the site needs no network. All links are relative, so the site also works if you start the server from the project root and open <http://localhost:8080/bin/index.html>.
+### Stop the server
 
-Press `Ctrl+C` to stop the server. It closes its socket before exiting, and you can start it again right away.
+Press `Ctrl+C`.
 
-At startup the server logs the folder it serves. Then each request is logged to the console as one line: the method, the path and the answer. A 404 also says why the file couldn't be opened. Errors on the server's side go to stderr with the level `ERROR`.
+The server closes its socket before it exits. You can start it again right away.
+
+### Clean up
+
+```bash
+make clean
+```
+
+This deletes the `build/` folder and `bin/server`. The demo site in `bin/` stays.
+
+## The demo site
+
+The `bin/` folder holds a demo site. It is the documentation of the server, served by the server itself.
+
+**The home page** explains the architecture with four diagrams:
+
+1. The system context.
+2. The module dependencies. Click a module to see what it calls, and what calls it.
+3. One request, from connect to close.
+4. The main loop.
+
+**Six more pages** cover the HTTP features of the server:
+
+- the request line
+- methods
+- status codes
+- headers
+- content types
+- streaming a 2 MB file
+
+Each page has a diagram of its code path. Each page also has a button. The button sends a real request and shows the real answer.
+
+**It works offline.** [Mermaid](https://mermaid.js.org/) draws the diagrams. A copy of Mermaid is in `bin/vendor/`, so the site needs no network.
+
+**It also works from the project root.** All links are relative. Start the server from the project root, then open <http://localhost:8080/bin/index.html>.
+
+## The log
+
+The server writes its log to the console.
+
+- **At startup,** it logs the folder it serves.
+- **For each request,** it logs one line: the method, the path and the answer.
+- **For a 404,** it also logs why the file could not be opened.
+- **For a server error,** it writes to stderr, with the level `ERROR`.
+
+Example:
 
 ```text
 14:03:20 INFO  Serving files from /home/you/nano-server-c/bin
@@ -49,17 +145,26 @@ At startup the server logs the folder it serves. Then each request is logged to 
 14:03:40 INFO  Server stopped
 ```
 
-Every line is written at once, so `./server > server.log` or `./server | tee server.log` shows it right away.
-
-`make clean` deletes the `build/` directory and `bin/server`. The demo site in `bin/` stays.
+Each line is written at once. So `./server > server.log` and `./server | tee server.log` show it right away.
 
 ## Tests
+
+Run all the tests:
 
 ```bash
 make test
 ```
 
-`make test` builds one test program per module from `tests/` and runs them from the project root. There is no test library: [tests/test.h](tests/test.h) has three small macros. When every check passes, it prints one line per program:
+### What `make test` does
+
+1. It builds one test program per module, from the `tests/` folder.
+2. It runs each program from the project root.
+
+There is no test library. [tests/test.h](tests/test.h) has three small macros.
+
+### When every check passes
+
+Each program prints one line:
 
 ```text
 tests/test_connection.c: 18 checks, 0 failed
@@ -74,74 +179,143 @@ tests/test_status.c: 14 checks, 0 failed
 Todos los tests pasaron
 ```
 
-When a check fails, the program prints its file and line, the value it got and the value it expected, and `make test` exits with an error. The tests cover the parser, the methods, the status codes, the MIME types, the response head, the log, the file handler (on a small site in `tests/fixtures/site`), the router, and whole requests through `connection.c` over a `socketpair()`, without opening a port. See [the tests in Docs.md](Docs.md#with-the-tests) for what each program checks.
+### When a check fails
+
+The program prints:
+
+- the file and the line of the check,
+- the value it got,
+- the value it expected.
+
+Then `make test` exits with an error.
+
+### What the tests cover
+
+- the request parser
+- the methods
+- the status codes
+- the MIME types
+- the response head
+- the log
+- the file handler, on a small site in `tests/fixtures/site`
+- the router
+- whole requests through `connection.c`. They use a `socketpair()`, so they open no port.
+
+To see what each program checks, read [the tests in Docs.md](Docs.md#with-the-tests).
 
 ## How it works
 
-```text
-  client                                       nano-server-c
-    │                                                │  socket() → bind() → listen()
-    │  TCP connect to :8080                          │
-    │ ─────────────────────────────────────────────▶ │  accept()
-    │                                                │
-    │  GET /pages/status.html HTTP/1.1               │  recv() up to 4 KB
-    │  Host: localhost:8080                          │  parse method and path
-    │ ─────────────────────────────────────────────▶ │  "/pages/status.html" → ./pages/status.html
-    │                                                │
-    │  HTTP/1.1 200 OK                               │  send() status line + headers
-    │  Content-Type: text/html; charset=UTF-8        │
-    │  Content-Length: 9967                          │
-    │  ...                                           │
-    │                                                │
-    │  <file contents>                               │  send() file in 4 KB chunks
-    │ ◀───────────────────────────────────────────── │
-    │                                                │  close(), then back to accept()
+The diagram shows the path of one request, from top to bottom. Each box names the step and the file that does it. The numbers match the steps in the list below.
+
+```mermaid
+flowchart TD
+    start["<b>1. Start</b><br/>main.c<br/>opens port 8080"]
+    accept["<b>2. Accept</b><br/>main.c<br/>waits for a client"]
+    read["<b>3. Read and parse</b><br/>connection.c<br/>reads the request"]
+    route["<b>4. Route</b><br/>router.c<br/>checks the method"]
+    find["<b>5. Find the file</b><br/>static_files.c<br/>joins the path to the root"]
+    build["<b>6. Build the response</b><br/>static_files.c<br/>200 or 404"]
+    refuse["<b>Refuse</b><br/>router.c<br/>405 or 501"]
+    send["<b>7. Send</b><br/>connection.c<br/>sends the response"]
+    done["<b>8. Log and close</b><br/>connection.c logs<br/>main.c closes"]
+
+    start --> accept --> read --> route
+    route -->|GET or HEAD| find --> build --> send
+    route -->|other methods| refuse --> send
+    send --> done
+    done -->|next client| accept
 ```
 
-1. **Startup.** `main()` checks that the document root is a folder. Then `tcp_server_open()` creates an IPv4 TCP socket, binds it to port 8080 on all network interfaces and starts listening.
-2. **Accept.** The main loop in `main.c` blocks on `tcp_server_accept()` and handles one client at a time.
-3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket, and `http_request_parse()` turns the first line of the request into an `HttpRequest` struct with the method and the path.
-4. **Route.** `router_handle()` looks the method and the path up in its route table. `GET` and `HEAD` of any path go to the static files handler. Other methods get `405 Method Not Allowed`, and unknown ones `501 Not Implemented`.
-5. **Resolve the path.** The leading `/` is removed and the path is joined to the document root, `DOCUMENT_ROOT` in `config.h`. Its default, `.`, is the folder the server was started in. For example, `/pages/status.html` becomes `./pages/status.html`.
-6. **Respond.** The handler, `static_files_handle()`, opens the file once and fills an `HttpResponse` struct with the status, the headers and the open file as its body. If the file can't be opened, or is a directory, it fills a 404 response instead. The handler never touches the socket: `connection_handle()` sends the status line and headers, then the file body in 4 KB chunks (no body for `HEAD`), and closes the file.
-7. **Log and close.** `connection_handle()` logs one line with the method, the path and the status. Then `main.c` closes the connection (`Connection: close`) and waits for the next client.
+One request goes through eight steps:
 
-## HTTP protocol support
+1. **Start.** `main()` checks that the document root is a folder. Then `tcp_server_open()` creates an IPv4 TCP socket. It binds the socket to port 8080, on all network interfaces, and starts to listen.
+2. **Accept.** The main loop in `main.c` waits in `tcp_server_accept()`. It handles one client at a time.
+3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket. Then `http_request_parse()` reads the first line of the request. It puts the method and the path in an `HttpRequest` struct.
+4. **Route.** `router_handle()` looks up the method and the path in its route table.
+   - `GET` and `HEAD` go to the static files handler, for any path.
+   - Other known methods get `405 Method Not Allowed`.
+   - Unknown methods get `501 Not Implemented`.
+5. **Find the file.** The server removes the first `/` of the path. Then it joins the path to the document root. For example, `/pages/status.html` becomes `./pages/status.html`.
+6. **Build the response.** The handler, `static_files_handle()`, opens the file once. It fills an `HttpResponse` struct with the status, the headers and the open file.
+   - If the file can't be opened, or is a folder, the handler fills a 404 response instead.
+   - The handler never touches the socket.
+7. **Send.** `connection_handle()` sends the status line and the headers. Then it sends the file in 4 KB chunks, and closes the file. For `HEAD`, it sends no body.
+8. **Log and close.** `connection_handle()` logs one line: the method, the path and the status. Then `main.c` closes the connection (`Connection: close`), and waits for the next client.
 
-This section lists which parts of HTTP the server implements. ✅ means implemented, ⚠️ means partly implemented and ❌ means not implemented.
+## HTTP support
+
+This section lists the parts of HTTP that the server implements.
+
+How to read the tables:
+
+- ✅ **Yes**: implemented.
+- ⚠️ **Partly**: partly implemented.
+- ❌ **No**: not implemented.
 
 ### Requests
 
-| Feature | Status | Notes |
+| Feature | Support | Notes |
 | --- | --- | --- |
-| Request line | ✅ | The method and the path are taken from the first line. |
-| Methods | ⚠️ | `GET` and `HEAD` are served. `POST`, `PUT`, `DELETE`, `PATCH` and `OPTIONS` are recognized but get `405 Method Not Allowed` with `Allow: GET, HEAD`. Unknown methods get `501 Not Implemented`. A route table in `src/server/router.c` decides. |
-| HTTP version | ❌ | The version in the request line is ignored. |
-| Request headers | ❌ | They are read from the socket but not parsed. |
-| Request body | ❌ | Ignored. |
-| Query strings | ❌ | `/index.html?v=1` is treated as a file literally named `index.html?v=1`, so it returns 404. |
-| Percent-encoding | ❌ | Sequences such as `%20` are not decoded. |
-| Request size | ⚠️ | Only one `recv()` call is made, so only the first 4 KB (`REQUEST_MAX_BYTES`) of a request is read. |
+| Request line | ✅ Yes | The server reads the method and the path from the first line. |
+| Methods | ⚠️ Partly | Only `GET` and `HEAD` are served. See [Methods](#methods). |
+| HTTP version | ❌ No | The server ignores the version in the request line. |
+| Request headers | ❌ No | The server reads them, but does not parse them. |
+| Request body | ❌ No | The server ignores it. |
+| Query strings | ❌ No | `/index.html?v=1` is read as a file named `index.html?v=1`. So the answer is 404. |
+| Percent-encoding | ❌ No | The server does not decode `%20` and similar codes. |
+| Request size | ⚠️ Partly | The server reads only the first 4 KB of a request (`REQUEST_MAX_BYTES`). It calls `recv()` only once. |
+
+#### Methods
+
+| Method | Answer |
+| --- | --- |
+| `GET`, `HEAD` | Served |
+| `POST`, `PUT`, `DELETE`, `PATCH`, `OPTIONS` | `405 Method Not Allowed`, with `Allow: GET, HEAD` |
+| Any other method | `501 Not Implemented` |
+
+The route table in `src/server/router.c` decides.
 
 ### Responses
 
-| Feature | Status | Notes |
+| Feature | Support | Notes |
 | --- | --- | --- |
-| Status line | ✅ | Always `HTTP/1.1`. |
-| Status codes | ⚠️ | `200 OK`, `404 Not Found`, `405 Method Not Allowed` and `501 Not Implemented` are sent. `201`, `400`, `401`, `403` and `500` are defined in the `HttpStatus` enum but not used yet. A malformed request line gets 501 instead of 400. |
-| `Content-Type` | ✅ | Chosen from the file extension. See [MIME types](#mime-types). |
-| `Content-Length` | ✅ | The size of the file in bytes. |
-| `Connection: close` | ✅ | One request per connection. Keep-alive is not supported. |
-| `Server` | ✅ | `AWetServerV1.0`, defined in `include/config.h`. |
-| Custom headers | ✅ | Up to 20 per response with `http_response_add_header()`. Every `200` response includes a demo header, `Server-Token: 987654321`. |
-| `HEAD` without a body | ✅ | The same head as `GET`, `Content-Length` included, and no body. |
-| `Allow` | ✅ | Sent with every `405` response. |
-| Chunked transfer encoding | ❌ | The file is sent in 4 KB pieces, but as a normal body with `Content-Length`, not with `Transfer-Encoding: chunked`. |
-| `Date`, caching (`ETag`, `Last-Modified`), `Range`, compression | ❌ | Not implemented. |
-| Default file for `/` | ❌ | `GET /` returns 404. There is no automatic `index.html` and no directory listing. |
-| HTTPS | ❌ | Plain HTTP only. |
+| Status line | ✅ Yes | Always `HTTP/1.1`. |
+| Status codes | ⚠️ Partly | See [Status codes](#status-codes). |
+| `Content-Type` | ✅ Yes | Picked from the file extension. See [MIME types](#mime-types). |
+| `Content-Length` | ✅ Yes | The size of the file, in bytes. |
+| `Connection: close` | ✅ Yes | One request per connection. No keep-alive. |
+| `Server` | ✅ Yes | `AWetServerV1.0`. Set in `include/config.h`. |
+| Custom headers | ✅ Yes | Up to 20 per response, with `http_response_add_header()`. |
+| `HEAD` without a body | ✅ Yes | The same head as `GET`, with `Content-Length`. No body. |
+| `Allow` | ✅ Yes | Sent with every `405` response. |
+| Chunked transfer encoding | ❌ No | See the note below. |
+| `Date` | ❌ No | |
+| Caching: `ETag`, `Last-Modified` | ❌ No | |
+| `Range` | ❌ No | |
+| Compression | ❌ No | |
+| Default file for `/` | ❌ No | `GET /` answers 404. There is no automatic `index.html`, and no folder listing. |
+| HTTPS | ❌ No | Plain HTTP only. |
+
+Two notes:
+
+- **Demo header.** Every `200` response has a demo header: `Server-Token: 987654321`.
+- **Chunks.** The server sends the file in 4 KB pieces. But it sends them as a normal body, with `Content-Length`. It does not use `Transfer-Encoding: chunked`.
+
+#### Status codes
+
+| Code | Sent by the server? |
+| --- | --- |
+| `200 OK` | ✅ Yes |
+| `404 Not Found` | ✅ Yes |
+| `405 Method Not Allowed` | ✅ Yes |
+| `501 Not Implemented` | ✅ Yes |
+| `201`, `400`, `401`, `403`, `500` | ❌ Not yet. They are defined in the `HttpStatus` enum. |
+
+A malformed request line gets `501`, not `400`.
 
 ### MIME types
+
+The MIME type tells the browser what kind of file it gets.
 
 | Extension | `Content-Type` |
 | --- | --- |
@@ -151,11 +325,23 @@ This section lists which parts of HTTP the server implements. ✅ means implemen
 | `.png` | `image/png` |
 | Any other extension, or no extension | `text/plain; charset=UTF-8` |
 
-Everything about MIME types lives in [src/http/mime.c](src/http/mime.c). To support a new extension, add a row to the `EXTENSIONS` table. If the type itself is new, also add a value to the `MimeType` enum in [include/http/mime.h](include/http/mime.h) and its string to `mime_type_string()`. The compiler warns you if you forget the string.
+All the MIME code is in [src/http/mime.c](src/http/mime.c).
+
+#### Add a new extension
+
+1. Open [src/http/mime.c](src/http/mime.c).
+2. Add a row to the `EXTENSIONS` table.
+
+Is the MIME type itself new? Then also do these steps:
+
+3. Add a value to the `MimeType` enum, in [include/http/mime.h](include/http/mime.h).
+4. Add its string to `mime_type_string()`.
+
+If you forget step 4, the compiler warns you.
 
 ### Example responses
 
-A file that exists:
+#### The file exists: 200
 
 ```text
 $ curl -i http://localhost:8080/index.html
@@ -170,7 +356,7 @@ Server-Token: 987654321
 ...
 ```
 
-A file that doesn't exist:
+#### The file does not exist: 404
 
 ```text
 $ curl -i http://localhost:8080/missing.html
@@ -183,7 +369,7 @@ Server: AWetServerV1.0
 {"Error 404": "File Not found."}
 ```
 
-A method without a route:
+#### The method has no route: 405
 
 ```text
 $ curl -i -X POST http://localhost:8080/index.html
@@ -197,90 +383,84 @@ Allow: GET, HEAD
 {"Error 405": "Method Not Allowed."}
 ```
 
-## Project structure
-
-The code is split into layers. Each layer only uses the layers below it:
-
-```text
-main.c, signals.c      the program: start, accept loop, Ctrl+C
-server/                  and each client: connection.c receives and sends, router.c picks a handler
-      │
-handlers/              decide the answer: static_files.c fills a response with a file or a 404
-      │
-http/                  the HTTP protocol: parse requests, describe responses (no I/O)
-      │
-net/                   TCP sockets: open, accept, receive, send
-
-util/log.c             writes the log; used by the program and the handlers, never by http/ or net/
-config.h               the settings; only the program reads them, and passes them down
-```
-
-`http/` and `net/` never print: when something fails they return an error, and `errno` says why. The caller decides what to log. Settings travel the same way: only the program reads `config.h`, and the other layers get what they need, such as the port, the server name or the document root, as function parameters.
-
-```text
-nano-server-c/
-├── src/
-│   ├── main.c                # Entry point: open the socket, accept loop, shut down
-│   ├── signals.c             # Ctrl+C and SIGTERM request a clean stop, SIGPIPE is ignored
-│   ├── net/
-│   │   ├── tcp_server.c      # socket(), bind(), listen(), accept(), close()
-│   │   └── socket_io.c       # Receive text, send every byte of a buffer
-│   ├── http/
-│   │   ├── method.c          # "GET" ⇄ HTTP_METHOD_GET
-│   │   ├── status.c          # 404 → "Not Found"
-│   │   ├── mime.c            # ".css" → "text/css; charset=UTF-8"
-│   │   ├── request.c         # Parses the request line (no I/O)
-│   │   └── response.c        # Describes a response and writes its head (no I/O)
-│   ├── handlers/             # One handler per kind of answer; their signature is in handler.h
-│   │   └── static_files.c    # Fills a response: 200 and the file, or 404
-│   ├── server/
-│   │   ├── connection.c      # One client: receive, parse, send the response, log one line
-│   │   └── router.c          # Route table: method + path → handler, or 405 / 501
-│   └── util/
-│       └── log.c             # The only code that writes to the console: time, level, message
-├── include/                  # One header per module, same folders as src/, plus config.h
-├── tests/                    # make test: one program per module
-│   ├── test.h                # CHECK(), CHECK_INT(), CHECK_STR() and the summary line
-│   ├── test_*.c              # test_request.c tests src/http/request.c, and so on
-│   └── fixtures/site/        # A small site that the handler tests serve
-├── bin/                      # The compiled server and the demo site it serves
-│   ├── index.html            # Home page: overview and architecture diagrams
-│   ├── pages/                # One page per HTTP feature
-│   ├── styles.css            # The one stylesheet for every page
-│   ├── assets/site.js        # Shared script: navigation, diagrams, demo helpers
-│   ├── vendor/               # Mermaid 11.17.2 (MIT), which draws the diagrams
-│   ├── image_0001.png        # 2 MB image for the streaming demo
-│   └── samples/              # info.json, chip.png and notes.txt, to test other MIME types
-├── build/                    # Object files, dependency files and test programs (generated, ignored by git)
-├── DESIGN.md                 # Design decisions for the demo site
-├── Makefile
-└── compile_flags.txt         # Include path for clangd and other editor tools
-```
-
 ## Configuration
 
-The server has no command-line options. All settings are constants in [include/config.h](include/config.h). After you change one, run `make`: it recompiles every source file that includes that header. Only `main.c` and `server/` include it: they pass the values to the other modules as function parameters.
+The server has no command-line options. All the settings are constants in [include/config.h](include/config.h).
+
+### Change a setting
+
+1. Edit the constant in [include/config.h](include/config.h).
+2. Run `make`. It recompiles every file that includes `config.h`.
+
+Only `main.c` and the files in `server/` include `config.h`. They pass the values to the other modules as function parameters.
+
+### Settings
 
 | Setting | Constant | Default |
 | --- | --- | --- |
 | Port | `SERVER_PORT` | `8080` |
-| Pending connection queue | `LISTEN_BACKLOG` | `3` |
-| Seconds a client can stay silent before it is dropped | `CLIENT_TIMEOUT_SECONDS` | `5` |
-| Folder the files are served from | `DOCUMENT_ROOT` | `.`, the folder the server is started in |
-| `Server` header value | `SERVER_NAME` | `AWetServerV1.0` |
+| Queue of waiting connections | `LISTEN_BACKLOG` | `3` |
+| Seconds before a silent client is dropped | `CLIENT_TIMEOUT_SECONDS` | `5` |
+| Folder the files are served from | `DOCUMENT_ROOT` | `.` (the folder the server is started in) |
+| Value of the `Server` header | `SERVER_NAME` | `AWetServerV1.0` |
 | Longest request that is read | `REQUEST_MAX_BYTES` | `4096` bytes |
 | Buffer for the response head | `RESPONSE_HEAD_MAX` | `4096` bytes |
 | Size of each file chunk | `FILE_CHUNK_SIZE` | `4096` bytes |
 
-The server checks `DOCUMENT_ROOT` when it starts. If it isn't a folder, the server exits with a message such as `Can't serve files from missing: No such file or directory`.
+The server checks `DOCUMENT_ROOT` when it starts. If it is not a folder, the server stops with a message like this one:
 
-Two limits belong to the HTTP code and live in its headers: `HTTP_PATH_MAX` (`4096`, the longest path, in [include/http/request.h](include/http/request.h)) and `HTTP_RESPONSE_MAX_HEADERS` (`20`, custom headers per response, in [include/http/response.h](include/http/response.h)). If you raise `REQUEST_MAX_BYTES`, raise `HTTP_PATH_MAX` with it: otherwise the build stops with an error message that says so.
+```text
+Can't serve files from missing: No such file or directory
+```
 
-## Limitations and known issues
+### Limits in the HTTP code
 
-Nano Server C is made for learning, not for production use.
+Two limits belong to the HTTP code. They are in its headers, not in `config.h`.
 
-- **Don't expose it to an untrusted network.** Paths with `..` or an absolute path (for example `GET //etc/passwd`) are blocked, but any other file under `DOCUMENT_ROOT` can be read, and the server has had no security review. It also listens on all network interfaces, so other devices on your network can reach it.
-- **One client at a time.** The server is single-threaded and blocking. A slow client delays every other client. A client that sends nothing, or stops reading the response, is dropped after `CLIENT_TIMEOUT_SECONDS` (5 s), so it can't block the server forever. Several such clients in a row still add up, and a client that reads very slowly keeps the server busy until its download ends.
+| Constant | Value | Meaning | File |
+| --- | --- | --- | --- |
+| `HTTP_PATH_MAX` | `4096` | The longest path | [include/http/request.h](include/http/request.h) |
+| `HTTP_RESPONSE_MAX_HEADERS` | `20` | Custom headers per response | [include/http/response.h](include/http/response.h) |
 
-See [Known issues in Docs.md](Docs.md#12-known-issues) for the full list, with the location of each problem and how to fix it.
+> [!IMPORTANT]
+> Do you raise `REQUEST_MAX_BYTES`? Then raise `HTTP_PATH_MAX` too. If you forget, the build stops, and the error message tells you.
+
+## Limitations
+
+Nano Server C is made for learning. It is not made for production.
+
+### Security
+
+> [!WARNING]
+> **Do not expose the server to an untrusted network.**
+>
+> - It blocks paths with `..` and absolute paths, such as `GET //etc/passwd`.
+> - But a client can read any other file under `DOCUMENT_ROOT`.
+> - The server has had no security review.
+> - It listens on all network interfaces. Other devices on your network can reach it.
+
+### One client at a time
+
+- The server is single-threaded and blocking. A slow client delays every other client.
+- A client that sends nothing is dropped after 5 seconds (`CLIENT_TIMEOUT_SECONDS`). A client that stops reading the response is dropped too. So one client can't block the server forever.
+- But several such clients in a row still add up.
+- A client that reads very slowly keeps the server busy until its download ends.
+
+### More issues
+
+For the full list, read [Known issues in Docs.md](Docs.md#12-known-issues). It tells where each problem is, and how to fix it.
+
+## Words used in this README
+
+| Word | Meaning |
+| --- | --- |
+| **TCP** | The protocol that carries bytes between two computers, in order and without loss. |
+| **Socket** | One end of a network connection. A program reads and writes bytes through it. |
+| **Request line** | The first line of an HTTP request. For example: `GET /index.html HTTP/1.1`. |
+| **Method** | The verb of a request, such as `GET` or `POST`. |
+| **Status code** | The number in the first line of a response, such as `200` or `404`. |
+| **Header** | A `Name: value` line after the first line of a request or a response. |
+| **MIME type** | A label for the kind of file, such as `text/html`. The browser uses it. |
+| **Document root** | The folder the server serves files from. |
+| **Handler** | The code that decides the answer to a request. |
+| **Route table** | A list that links each method and path to a handler. |
