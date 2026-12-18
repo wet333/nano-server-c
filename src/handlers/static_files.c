@@ -1,6 +1,7 @@
 #include "handlers/static_files.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "config.h"
 #include "http/mime.h"
@@ -57,6 +58,15 @@ static int send_file_body(int client_fd, FILE *file) {
 
 void static_files_serve(int client_fd, const char *path) {
     printf("Reading file: %s\n", path);
+
+    // Only files inside the working directory: no absolute paths
+    // ("GET //etc/passwd") and no ".." ("GET /../src/main.c"). Strict on
+    // purpose: it also rejects harmless names such as "a..b".
+    if (path[0] == '/' || strstr(path, "..") != NULL) {
+        printf("Blocked path outside the working directory: %s\n", path);
+        send_not_found(client_fd);
+        return;
+    }
 
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
