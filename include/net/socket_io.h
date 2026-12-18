@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <sys/types.h>
 
+// Makes recv() and send() on this socket give up after `seconds` without
+// progress: they fail with errno EAGAIN. Returns 0, or -1 on error.
+int socket_set_timeout(int socket_fd, int seconds);
+
 // Receives up to `size - 1` bytes and ends them with '\0', so the result can
 // be read as a string. Returns the number of bytes received, 0 if the client
 // closed the connection, or -1 on error (errno says why).

@@ -2,6 +2,21 @@
 
 #include <errno.h>
 #include <sys/socket.h>
+#include <sys/time.h>
+
+int socket_set_timeout(int socket_fd, int seconds) {
+    struct timeval timeout = { .tv_sec = seconds, .tv_usec = 0 };
+
+    // One option per direction: SO_RCVTIMEO for recv(), SO_SNDTIMEO for send()
+    if (setsockopt(socket_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
+        return -1;
+    }
+    if (setsockopt(socket_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) < 0) {
+        return -1;
+    }
+
+    return 0;
+}
 
 ssize_t socket_receive_text(int socket_fd, char *buffer, size_t size) {
     // Keep one byte free for the '\0' terminator

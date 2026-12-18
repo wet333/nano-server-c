@@ -133,6 +133,7 @@ sequenceDiagram
     M->>M: tcp_server_open(8080)
     C->>M: TCP connect, returned by tcp_server_accept()
     M->>N: connection_handle(fd)
+    N->>N: socket_set_timeout(fd, 5 s)
     C->>N: GET /styles.css HTTP/1.1, read by socket_receive_text()
     N->>R: http_request_parse(buffer, &request)
     R-->>N: method = GET, path = "styles.css"
@@ -243,6 +244,8 @@ setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0
 bind(3, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr("0.0.0.0")}, 16) = 0
 listen(3, 3)                            = 0
 accept(3, NULL, NULL)                   = 4
+setsockopt(4, SOL_SOCKET, SO_RCVTIMEO_OLD, "\5\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16) = 0
+setsockopt(4, SOL_SOCKET, SO_SNDTIMEO_OLD, "\5\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16) = 0
 recvfrom(4, "GET /styles.css HTTP/1.1\r\nHost: "..., 4095, 0, NULL, NULL) = 87
 openat(AT_FDCWD, "styles.css", O_RDONLY) = 5
 sendto(4, "HTTP/1.1 200 OK\r\nContent-Type: t"..., 149, 0, NULL, 0) = 149
@@ -264,6 +267,7 @@ How to read it:
 - **fd 3** is the listening socket and **fd 4** is the connection with this client. See [Listening socket and connected socket](#listening-socket-and-connected-socket).
 - `setsockopt(..., SO_REUSEADDR, ...)` lets the server bind the port again right after a restart.
 - `accept(3, NULL, NULL)`: the server doesn't ask for the client's address, because it doesn't use it.
+- The two `setsockopt` calls on fd 4 come from `socket_set_timeout()`: a 16-byte `struct timeval` of 5 seconds, one for receiving and one for sending. On 64-bit Linux `SO_RCVTIMEO` and `SO_SNDTIMEO` are the options that strace names `_OLD`. The `_NEW` ones exist for 32-bit systems.
 - `recv()` and `send()` show up as `recvfrom` and `sendto` because glibc implements them with those system calls.
 - `recvfrom` asks for at most 4095 bytes: `BUFFER_SIZE - 1`, which leaves room for the `'\0'` terminator.
 - The file is opened **once** (fd 5) and the same `FILE *` is used to measure it and to read it.
@@ -307,6 +311,7 @@ If a step fails, the function prints the error with `perror()`, closes the half-
 
 | Function | Returns | Purpose |
 | --- | --- | --- |
+| `int socket_set_timeout(int fd, int seconds)` | `0`, or `-1` on error | Sets `SO_RCVTIMEO` and `SO_SNDTIMEO`, so `recv()` and `send()` fail with `EAGAIN` after `seconds` without progress, instead of waiting forever. |
 | `ssize_t socket_receive_text(int fd, char *buffer, size_t size)` | Bytes received, `0` if the client closed the connection, `-1` on error | One `recv()` of up to `size - 1` bytes, then a `'\0'` terminator. |
 | `int socket_send_all(int fd, const void *data, size_t length)` | `0`, or `-1` on error | Calls `send()` until every byte is sent. |
 
@@ -319,6 +324,8 @@ If a step fails, the function prints the error with `perror()`, closes the half-
 ```
 
 If `send()` fails with `EINTR` before it sent anything, it tries again, so a `Ctrl+C` during a download doesn't cut the file short. Any other error, usually `EPIPE` or `ECONNRESET` from a client that left, returns `-1`.
+
+The client timeout also ends here. When the time runs out after part of the chunk was sent, `send()` returns that part and the loop sends the rest. When nothing could be sent in time, `send()` fails with `EAGAIN` and the function returns `-1`. So a client that stops reading is dropped after one or two timeouts, about 5 to 10 seconds.
 
 ### Listening socket and connected socket
 
@@ -615,16 +622,19 @@ offset  bytes written                                 length after the call
 
 ### `connection_handle()`
 
-[src/handlers/connection.c](src/handlers/connection.c) serves one client in three steps:
+[src/handlers/connection.c](src/handlers/connection.c) serves one client in four steps:
 
 ```mermaid
 flowchart TD
-    A["connection_handle(fd)"] --> B{"socket_receive_text()"}
+    A["connection_handle(fd)"] --> T{"socket_set_timeout()<br/>CLIENT_TIMEOUT_SECONDS"}
+    T -- "-1" --> X["perror('Error setting the client timeout')"]
+    T -- "0" --> B{"socket_receive_text()"}
     B -- "-1" --> E["perror('Error reading request')"]
     B -- "0" --> F["print 'Client closed connection'"]
     B -- "n bytes" --> P["http_request_parse()"]
     P --> L["log_request()<br/>method and path"]
     L --> S["static_files_serve(fd, path)"]
+    X --> Z
     E --> Z(["return: main() closes the socket"])
     F --> Z
     S --> Z
@@ -747,6 +757,7 @@ Every setting lives in [include/config.h](include/config.h), so the rest of the 
 | --- | --- | --- |
 | `SERVER_PORT` | `8080` | The port passed to `tcp_server_open()`. |
 | `LISTEN_BACKLOG` | `3` | The connection queue passed to `listen()`. |
+| `CLIENT_TIMEOUT_SECONDS` | `5` | How long `recv()` and `send()` wait on a client without progress before they give up. See [`socket_io.c`](#socket_ioc). |
 | `BUFFER_SIZE` | `4096` | The request buffer, the path in `HttpRequest`, the response head buffer and the file chunk buffer. |
 | `SERVER_NAME` | `"AWetServerV1.0"` | The value of the `Server` header. |
 | `RESPONSE_MAX_HEADERS` | `20` | The size of the custom header array in `HttpResponse`. |
@@ -774,6 +785,8 @@ The server's own code never calls `malloc()`: every buffer lives on the stack an
 | `Ctrl+C` or `SIGTERM` | The handler sets the stop flag and `accept()` returns `EINTR` | The loop ends, the listening socket is closed and the process exits with 0. |
 | A client connects and closes without sending anything | `recv()` returns 0 | The log shows `Client closed connection`. |
 | `recv()` fails | `socket_receive_text()` returns -1 | The log shows `Error reading request` and the reason. |
+| A client connects and sends nothing | After `CLIENT_TIMEOUT_SECONDS`, `recv()` fails with `EAGAIN` | The log shows `Error reading request: Resource temporarily unavailable` and the server serves the next client. |
+| A client stops reading during a download | After one or two timeouts, `send()` fails with `EAGAIN` | The log shows `Error sending file: Resource temporarily unavailable` and `File ... was not fully sent.` |
 | The request line has no space | The parser leaves the method `UNKNOWN` and the path empty, and `fopen("")` fails | 404, and the log shows `Error opening file: No such file or directory`. |
 | The file doesn't exist or can't be read | `fopen()` fails | 404 with a JSON body. A missing permission is also reported as 404, not 403. |
 | The path is a directory | `fopen()` succeeds, the size is wrong | 200 with an invalid `Content-Length` and no body. |

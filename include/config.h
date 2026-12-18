@@ -10,6 +10,10 @@
 // Connections the kernel keeps waiting while the server is busy with a client
 #define LISTEN_BACKLOG 3
 
+// Seconds a client can go without sending or reading anything before the
+// server drops it and moves on to the next one
+#define CLIENT_TIMEOUT_SECONDS 5
+
 // Size of the request buffer, of the response head and of each file chunk
 #define BUFFER_SIZE 4096
 

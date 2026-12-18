@@ -209,6 +209,7 @@ The server has no command-line options. All settings are constants in [include/c
 | --- | --- | --- |
 | Port | `SERVER_PORT` | `8080` |
 | Pending connection queue | `LISTEN_BACKLOG` | `3` |
+| Seconds a client can stay silent before it is dropped | `CLIENT_TIMEOUT_SECONDS` | `5` |
 | Buffer size for requests, response heads and file chunks | `BUFFER_SIZE` | `4096` bytes |
 | `Server` header value | `SERVER_NAME` | `AWetServerV1.0` |
 | Custom headers per response | `RESPONSE_MAX_HEADERS` | `20` |
@@ -218,7 +219,7 @@ The server has no command-line options. All settings are constants in [include/c
 Nano Server C is made for learning, not for production use.
 
 - **Don't expose it to an untrusted network.** Request paths are not checked, so a client can use `..` segments or an absolute path (for example `GET //etc/passwd`) to read any file that the server process can read. The server also listens on all network interfaces, so other devices on your network can reach it.
-- **One client at a time.** The server is single-threaded and blocking. A slow client delays every other client.
+- **One client at a time.** The server is single-threaded and blocking. A slow client delays every other client. A client that sends nothing, or stops reading the response, is dropped after `CLIENT_TIMEOUT_SECONDS` (5 s), so it can't block the server forever. Several such clients in a row still add up, and a client that reads very slowly keeps the server busy until its download ends.
 - **Directories.** A request for a directory, such as `/pages`, returns `200` with an invalid `Content-Length` and an empty body.
 
 See [Known issues in Docs.md](Docs.md#12-known-issues) for the full list, with the location of each problem and how to fix it.
