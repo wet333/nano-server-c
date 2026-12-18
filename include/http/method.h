@@ -11,7 +11,7 @@ typedef enum {
     HTTP_METHOD_PATCH,
     HTTP_METHOD_HEAD,
     HTTP_METHOD_OPTIONS,
-    HTTP_METHOD_UNKNOWN
+    HTTP_METHOD_UNKNOWN // keep it last: server/router.c loops over the values before it
 } HttpMethod;
 
 // Converts the first `length` characters of `name` ("GET", "POST"...) into a

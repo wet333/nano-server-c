@@ -329,17 +329,16 @@
         el.textContent = `${res.status} ${res.statusText}`;
     }
 
-    // What the server prints for one request (see connection.c and static_files.c).
-    // The path is the URL path without its first "/", as the server logs it.
+    // What the server logs for one GET (see util/log.c, connection.c and
+    // static_files.c): the time, the level, the message. `path` is the URL
+    // path, with its first "/". A line that starts with "!" goes to stderr.
     function serverLog(method, path, found) {
-        const file = path.replace(/^\//, "");
-        const lines = [
-            `Request Method: ${method}`,
-            `Request Path: ${file}`,
-            `Reading file: ${file}`,
-        ];
-        lines.push(found ? `File ${file} sent.` : "!Error opening file: No such file or directory");
-        lines.push("Listening for connections...");
+        const time = new Date().toTimeString().slice(0, 8); // "HH:MM:SS"
+        const lines = [];
+        if (!found) {
+            lines.push(`${time} INFO  Can't open ${path}: No such file or directory`);
+        }
+        lines.push(`${time} INFO  ${method} ${path} -> ${found ? "200 OK" : "404 Not Found"}`);
         return lines;
     }
 

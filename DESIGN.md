@@ -103,8 +103,8 @@ Every diagram is a `figure.diagram[data-diagram]` with a bar (title, **Expand**,
 | --- | --- |
 | `index.html` | 1 System context (`flowchart LR`), 2 Module dependencies (interactive), 3 One request from connect to close (`sequenceDiagram`), 4 From start to shutdown (`flowchart TB`) |
 | `pages/request.html` | Request text → method and path → file |
-| `pages/methods.html` | Eight method names → `http_method_parse()` → the same `static_files_serve()` |
-| `pages/status.html` | `fopen()` decides 200 or 404 |
+| `pages/methods.html` | Eight method names → `http_method_parse()` → `router_handle()` → the file, 405 or 501 |
+| `pages/status.html` | The route table decides 405 or 501, then `fopen()` decides 200 or 404 |
 | `pages/headers.html` | The calls that build and send a 200 head |
 | `pages/mime.html` | Extension → `Content-Type` |
 | `pages/streaming.html` | The 4 KB loop (sequence); a client that leaves early (sequence) |
@@ -115,8 +115,8 @@ Every diagram is a `figure.diagram[data-diagram]` with a bar (title, **Expand**,
 | --- | --- |
 | `index.html` | "Trace a real request": `GET /index.html` or `/missing.html`, with the server's log lines and the real response head |
 | `pages/request.html` | Path field and presets, response viewer |
-| `pages/methods.html` | Sends all eight methods one after another |
-| `pages/status.html` | `index.html` and `missing.html` |
+| `pages/methods.html` | Sends all eight methods one after another, and shows the `Allow` header of a 405 |
+| `pages/status.html` | `GET index.html`, `GET missing.html`, `POST index.html` and `BREW index.html` |
 | `pages/headers.html` | Head of this page and of a 404 |
 | `pages/mime.html` | Requests six files and shows each `Content-Type` |
 | `pages/streaming.html` | Streams the 2 MB PNG into a 503-square meter, then shows it |
@@ -138,7 +138,7 @@ The six feature pages share one shell: top bar, sidebar (the current page marked
 | `.anatomy`, `.message`, `.crlf`, `.codes-grid`, `.code-card`, `.meter`, `.payload` | Feature-page blocks |
 | `.cards`, `.card`, `.pager` | Navigation blocks |
 
-`assets/site.js` exposes `window.Site`: `summon()` reads the whole body, `showResponse()` fills a demo panel, `headLines()` rebuilds the head in the server's header order, `serverLog()` gives the log lines for a request. Elements that need JavaScript start `hidden` with `data-needs-script`, and a `<noscript>` note says what to do instead.
+`assets/site.js` exposes `window.Site`: `summon()` reads the whole body, `showResponse()` fills a demo panel, `headLines()` rebuilds the head in the server's header order, `serverLog()` gives the log lines of a `GET`, in the server's format (time, level, message). Elements that need JavaScript start `hidden` with `data-needs-script`, and a `<noscript>` note says what to do instead.
 
 ## 9. Copy voice
 
@@ -160,6 +160,8 @@ Plain English. Name the feature, not a theme ("Status codes"). Facts stay exact:
 | 2026-12-17 | One shared `assets/site.js`; the six feature pages share one shell. | One copy of the helpers and of the diagram setup instead of seven. |
 | 2026-12-17 | Figures may be wider (64rem) than prose (44rem), and every figure has Expand. | Diagrams stay close to full size on desktop while lines of text stay short. Phones scroll a diagram sideways or open it full size. |
 | 2026-12-17 | Motion is limited to 0.15 s fades when a module is highlighted, and the 4 s "Replay slowly" on the streaming page. Both respect reduced motion. | Docs should be calm; movement only where it shows something. |
+| 2026-12-18 | `server/connection.c` and the new `server/router.c` are tagged Program, not Handlers. Still four layers and four colors. | The code moved: `src/server/` drives each client, `src/handlers/` only decides answers. Keeping four layers avoids a fifth color for a folder that belongs with the accept loop. |
+| 2026-12-18 | `util/log.c` is drawn below the four layers in a group of its own, "Shared", with neutral colors and a tag without a layer color. | It isn't a layer: anything may call it. Drawn at the bottom, its arrows point down like all the others, and no fifth color is needed. |
 
 <details>
 <summary>Previous direction: "Datasheet" (archived 2026-12-17)</summary>

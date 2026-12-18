@@ -63,7 +63,7 @@
                 <p class="lede">Every request starts with one line that holds three things: the method, the path and the HTTP version. The server reads this line and ignores everything after it.</p>
                 <p class="involved"><span class="involved__label">Modules</span>
                     <a class="tag tag--mono l-network" href="../index.html#mod-io">socket_io.c</a>
-                    <a class="tag tag--mono l-handlers" href="../index.html#mod-connection">connection.c</a>
+                    <a class="tag tag--mono l-program" href="../index.html#mod-connection">connection.c</a>
                     <a class="tag tag--mono l-http" href="../index.html#mod-request">request.c</a>
                     <a class="tag tag--mono l-http" href="../index.html#mod-method">method.c</a>
                 </p>
@@ -87,7 +87,7 @@ flowchart TB
     raw -->|"http_request_parse()"| path["<b>Path</b><br/><small>up to the next space, without the first /</small>"]
     raw -.->|ignored| rest["<b>Version, headers, body</b><br/><small>never read</small>"]
     method -->|"http_method_parse()"| enum["HTTP_METHOD_GET<br/><small>written to the log</small>"]
-    path -->|"static_files_serve()"| file[("fopen(pages/request.html)")]
+    path -->|"static_files_handle()"| file[("fopen(./pages/request.html)")]
     class raw network
     class method,path,enum http
     class rest external
@@ -115,7 +115,7 @@ flowchart TB
                     <p class="anatomy__label"><strong>Version</strong>Read, then ignored. Every response says <code>HTTP/1.1</code>.</p>
                 </div>
             </div>
-            <p>The path is relative to the folder where the server was started. Started from <code>bin/</code>, the path <code>/pages/request.html</code> opens the file <code>pages/request.html</code>.</p>
+            <p>The path is joined to the document root, <code>DOCUMENT_ROOT</code> in <code>config.h</code>. Its default is <code>.</code>, the folder where the server was started: started from <code>bin/</code>, the path <code>/pages/request.html</code> opens the file <code>./pages/request.html</code>.</p>
 
             <h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
             <p>Send any path to the server and read the response head it sends back.</p>

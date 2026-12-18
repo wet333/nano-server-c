@@ -63,13 +63,14 @@
                 <p class="lede">The server never loads a whole file into memory. It reads 4&nbsp;KB, sends them, and reads the next 4&nbsp;KB, so a 2&nbsp;MB image needs the same memory as a 2&nbsp;KB page.</p>
                 <p class="involved"><span class="involved__label">Modules</span>
                     <a class="tag tag--mono l-handlers" href="../index.html#mod-files">static_files.c</a>
+                    <a class="tag tag--mono l-program" href="../index.html#mod-connection">connection.c</a>
                     <a class="tag tag--mono l-network" href="../index.html#mod-io">socket_io.c</a>
                     <a class="tag tag--mono l-program" href="../index.html#mod-signals">signals.c</a>
                 </p>
             </header>
 
             <h2 id="loop">One buffer, used again and again<a class="anchor" href="#loop" aria-label="Link to this section">#</a></h2>
-            <p>After the head, <code>send_file_body()</code> repeats two calls until the file ends: <code>fread()</code> fills a 4,096-byte buffer, and <code>socket_send_all()</code> sends it.</p>
+            <p><code>static_files.c</code> only opens the file and puts it in the response. <code>connection.c</code> sends the head, then <code>send_file_body()</code> repeats two calls until the file ends: <code>fread()</code> fills a 4,096-byte buffer (<code>FILE_CHUNK_SIZE</code>), and <code>socket_send_all()</code> sends it.</p>
 
             <figure class="diagram" data-diagram>
                 <div class="diagram__bar">
@@ -83,18 +84,20 @@
 sequenceDiagram
     participant D as Disk
     participant F as static_files.c
+    participant C as connection.c
     participant IO as socket_io.c
     actor B as Browser
 
-    F->>D: fopen(), then file_size()
-    F->>B: status line and 5 headers
+    F->>D: fopen(), then fstat() for the size
+    F-->>C: a response whose body is the open file
+    C->>B: status line and 5 headers
     loop until fread() returns 0
-        F->>D: fread(chunk, 4096)
-        D-->>F: up to 4,096 bytes
-        F->>IO: socket_send_all(chunk)
+        C->>D: fread(chunk, 4096)
+        D-->>C: up to 4,096 bytes
+        C->>IO: socket_send_all(chunk)
         IO->>B: send() until every byte is out
     end
-    F->>D: fclose()
+    C->>D: fclose(), in http_response_release()
 </pre>
                 </div>
                 <figcaption><strong>Memory use doesn't depend on the file size.</strong> <code>socket_send_all()</code> calls <code>send()</code> again when the system takes only part of the buffer.</figcaption>
@@ -105,7 +108,7 @@ sequenceDiagram
                     <caption><strong>Table 1.</strong> Sending the test image.</caption>
                     <tbody>
                         <tr><th scope="row">File size</th><td class="num">2,056,264 bytes</td></tr>
-                        <tr><th scope="row">Buffer (<code>BUFFER_SIZE</code>)</th><td class="num">4,096 bytes</td></tr>
+                        <tr><th scope="row">Chunk (<code>FILE_CHUNK_SIZE</code>)</th><td class="num">4,096 bytes</td></tr>
                         <tr><th scope="row">Pieces</th><td class="num">502 × 4,096 + 72</td></tr>
                         <tr><th scope="row">Calls to <code>socket_send_all()</code></th><td class="num">503</td></tr>
                         <tr><th scope="row">Memory for the body</th><td class="num">4,096 bytes</td></tr>
@@ -147,16 +150,16 @@ sequenceDiagram
     actor B as Browser
     participant K as Kernel
     participant IO as socket_io.c
-    participant F as static_files.c
+    participant C as connection.c
 
     IO->>B: send() pieces 1, 2, 3 ...
     B->>K: closes the tab
-    F->>IO: socket_send_all(next piece)
+    C->>IO: socket_send_all(next piece)
     IO->>K: send()
     Note over K,IO: SIGPIPE is ignored (signals.c)
     K-->>IO: -1, errno EPIPE or ECONNRESET
-    IO-->>F: -1
-    F->>F: log the error, stop, fclose()
+    IO-->>C: -1
+    C->>C: log the error, stop, fclose()
 </pre>
                 </div>
                 <figcaption><strong>The error ends one download, not the server.</strong> <code>main()</code> closes the socket and waits for the next client.</figcaption>
@@ -164,12 +167,8 @@ sequenceDiagram
 
             <div class="terminal">
                 <div class="terminal__bar">Server terminal</div>
-                <pre><code>Request Method: GET
-Request Path: image_0001.png
-Reading file: image_0001.png
-<span class="err">Error sending file: Connection reset by peer</span>
-File image_0001.png was not fully sent.
-Listening for connections...</code></pre>
+                <pre><code><span class="err">11:27:31 ERROR Can't send the response: Connection reset by peer</span>
+11:27:31 INFO  GET /image_0001.png -> 200 OK (not fully sent)</code></pre>
             </div>
 
             <nav class="pager" aria-label="Previous and next page">

@@ -70,8 +70,8 @@
             </header>
 
             <dl class="stats">
-                <div><dt>Lines of C</dt><dd>544</dd></div>
-                <div><dt>Modules</dt><dd>11</dd></div>
+                <div><dt>Lines of C</dt><dd>826</dd></div>
+                <div><dt>Modules</dt><dd>13</dd></div>
                 <div><dt>Layers</dt><dd>4</dd></div>
                 <div><dt>Port</dt><dd>8080</dd></div>
                 <div><dt>Clients at a time</dt><dd>1</dd></div>
@@ -88,7 +88,11 @@
                     <div class="code"><pre><code>make</code></pre></div>
                 </li>
                 <li>
-                    <strong>Run</strong> it from <code>bin/</code>. File paths are resolved from the folder the server starts in.
+                    <strong>Test</strong> it, from the project root. There is one test program per module: <code>make test</code> prints one line for each, and fails if a check fails.
+                    <div class="code"><pre><code>make test</code></pre></div>
+                </li>
+                <li>
+                    <strong>Run</strong> it from <code>bin/</code>. File paths are resolved from <code>DOCUMENT_ROOT</code> in <code>config.h</code>: by default, the folder the server starts in.
                     <div class="code"><pre><code>cd bin &amp;&amp; ./server</code></pre></div>
                 </li>
                 <li>
@@ -97,7 +101,7 @@
             </ol>
 
             <h2 id="system-context">System context<a class="anchor" href="#system-context" aria-label="Link to this section">#</a></h2>
-            <p>The server is one process. It talks to three things: the browser over TCP, the files in the folder it was started in, and the terminal, where it writes one log line per step and receives <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+            <p>The server is one process. It talks to three things: the browser over TCP, the files in its document root (by default, the folder it was started in), and the terminal, where it writes one log line per request and receives <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 
             <figure class="diagram" data-diagram id="fig-context">
                 <div class="diagram__bar">
@@ -127,7 +131,7 @@ flowchart LR
             </figure>
 
             <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
-            <p>Eleven <code>.c</code> files in four layers. An arrow means "calls a function of". Arrows only go down a layer, or stay in the same layer: the network code knows nothing about HTTP, and the HTTP code knows nothing about files.</p>
+            <p>Twelve <code>.c</code> files in four layers, and <code>log.c</code> below them. An arrow means "calls a function of". Arrows only go down, or stay in the same layer: the network code knows nothing about HTTP, and the HTTP code knows nothing about files.</p>
 
             <figure class="diagram diagram--interactive" data-diagram id="fig-architecture">
                 <div class="diagram__bar">
@@ -142,9 +146,10 @@ flowchart TB
     subgraph L4 ["Layer 4 · Program"]
         main["main.c<br/><small>entry point, accept loop</small>"]
         signals["signals.c<br/><small>Ctrl+C, SIGTERM, SIGPIPE</small>"]
+        connection["server/connection.c<br/><small>receives, sends</small>"]
+        router["server/router.c<br/><small>method + path → handler</small>"]
     end
     subgraph L3 ["Layer 3 · Handlers"]
-        connection["connection.c<br/><small>serves one client</small>"]
         files["static_files.c<br/><small>a file, or 404</small>"]
     end
     subgraph L2 ["Layer 2 · HTTP"]
@@ -158,22 +163,30 @@ flowchart TB
         tcp["tcp_server.c<br/><small>open, accept, close</small>"]
         io["socket_io.c<br/><small>recv, send</small>"]
     end
+    subgraph U ["Shared · util/"]
+        log["log.c<br/><small>the only one that prints</small>"]
+    end
 
     main --> signals & tcp & connection
-    connection --> io & request & method & files
+    connection --> io & request & method & router & response & status
+    router --> files & response & method
     request --> method
-    files --> response & mime & io
-    response --> status & mime & io
+    files --> response & mime
+    response --> status & mime
+    main & connection & files --> log
 
     %% Invisible links that keep the four layers stacked in order
-    signals ~~~ connection
+    router ~~~ files
     files ~~~ request
     status ~~~ tcp
+    io ~~~ log
 
-    class main,signals program
-    class connection,files handlers
+    class main,signals,connection,router program
+    class files handlers
     class request,method,response,mime,status http
     class tcp,io network
+    class log shared
+    classDef shared stroke-width: 1px
     classDef program stroke-width: 1px
     classDef handlers stroke-width: 1px
     classDef http stroke-width: 1px
@@ -191,7 +204,7 @@ flowchart TB
                 <div class="inspector" data-inspector data-needs-script hidden aria-live="polite">
                     <p class="inspector__empty">Select a module to see its job, its public functions, what it calls and what calls it.</p>
                 </div>
-                <figcaption><strong>Who calls whom.</strong> Every box is one file in <code>src/</code>, with a header of the same name in <code>include/</code>. Table&nbsp;1 below lists each module's functions.</figcaption>
+                <figcaption><strong>Who calls whom.</strong> Every box is one file in <code>src/</code>, with a header of the same name in <code>include/</code>. <code>log.c</code> is not a layer: it sits below them all, so the program and the handlers can call it, while <code>http/</code> and <code>net/</code> never do. Table&nbsp;1 below lists each module's functions.</figcaption>
             </figure>
 
             <div class="table-wrap">
@@ -201,16 +214,16 @@ flowchart TB
                         <tr><th scope="col">Layer</th><th scope="col">Folder</th><th scope="col">Responsibility</th></tr>
                     </thead>
                     <tbody>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-program">Program</span></th><td class="nowrap" data-label="Folder"><code>src/</code></td><td data-label="Job">Starts the server, runs the accept loop, and stops cleanly on a signal.</td></tr>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-handlers">Handlers</span></th><td class="nowrap" data-label="Folder"><code>src/handlers/</code></td><td data-label="Job">Decides the answer to one client: which file, or a 404.</td></tr>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-http">HTTP</span></th><td class="nowrap" data-label="Folder"><code>src/http/</code></td><td data-label="Job">Speaks the protocol: parses the request line, writes the status line and headers.</td></tr>
+                        <tr><th scope="row" data-label="Layer"><span class="tag l-program">Program</span></th><td class="nowrap" data-label="Folder"><code>src/</code>, <code>src/server/</code></td><td data-label="Job">Starts the server, runs the accept loop, and stops cleanly on a signal. For each client, <code>connection.c</code> receives the request and sends the response, and <code>router.c</code> picks the handler.</td></tr>
+                        <tr><th scope="row" data-label="Layer"><span class="tag l-handlers">Handlers</span></th><td class="nowrap" data-label="Folder"><code>src/handlers/</code></td><td data-label="Job">Decides the answer. A handler gets a request and fills a response: <code>static_files.c</code> answers with a file or a 404. It never sees the socket.</td></tr>
+                        <tr><th scope="row" data-label="Layer"><span class="tag l-http">HTTP</span></th><td class="nowrap" data-label="Folder"><code>src/http/</code></td><td data-label="Job">Speaks the protocol: parses the request line, describes a response and writes its status line and headers. It only works on memory.</td></tr>
                         <tr><th scope="row" data-label="Layer"><span class="tag l-network">Network</span></th><td class="nowrap" data-label="Folder"><code>src/net/</code></td><td data-label="Job">Moves bytes: opens the port, accepts clients, receives and sends.</td></tr>
                     </tbody>
                 </table>
             </div>
 
             <h2 id="request-lifecycle">Request lifecycle<a class="anchor" href="#request-lifecycle" aria-label="Link to this section">#</a></h2>
-            <p>What happens, in order, between the moment a browser connects and the moment the connection closes. Only <code>socket_io.c</code> moves bytes to and from the browser; the other modules work on memory.</p>
+            <p>What happens, in order, between the moment a browser connects and the moment the connection closes. Only <code>socket_io.c</code> moves bytes to and from the browser, and only <code>connection.c</code> calls it. <code>router.c</code> picks the handler, and the handler, <code>static_files.c</code>, fills a response; it never sees the socket.</p>
 
             <figure class="diagram" data-diagram id="fig-lifecycle">
                 <div class="diagram__bar">
@@ -228,6 +241,7 @@ sequenceDiagram
     participant M as main.c
     participant C as connection.c
     participant R as request.c
+    participant RT as router.c
     participant F as static_files.c
     participant RS as response.c
 
@@ -239,21 +253,29 @@ sequenceDiagram
     IO-->>C: the request text
     C->>R: http_request_parse()
     R-->>C: GET, "index.html"
-    C->>F: static_files_serve()
+    C->>RT: router_handle()
+    Note over RT: the GET row of the route table
+    RT->>F: static_files_handle()
     alt fopen() succeeds
-        F->>RS: http_response_send()
-        Note over F,RS: status.c: "OK"<br/>mime.c: text/html
-        RS->>IO: socket_send_all()
+        F->>RS: http_response_set_file()
+        F-->>C: 200, body = the open file
+        C->>RS: http_response_write_head()
+        Note over C,RS: status.c: "OK"<br/>mime.c: text/html
+        C->>IO: socket_send_all()
         IO->>B: 200 OK, 5 headers
         loop every 4 KB of the file
-            F->>IO: socket_send_all()
+            C->>IO: socket_send_all()
             IO->>B: file bytes
         end
     else fopen() fails
-        F->>RS: http_response_send()
-        RS->>IO: socket_send_all()
+        F->>RS: http_response_set_text()
+        F-->>C: 404, JSON body
+        C->>RS: http_response_write_head()
+        C->>IO: socket_send_all()
         IO->>B: 404, JSON body
     end
+    C->>RS: http_response_release()
+    Note over C: log.c: "GET /index.html -> 200 OK"
     M->>B: close(client_fd)
 </pre>
                 </div>
@@ -261,7 +283,7 @@ sequenceDiagram
             </figure>
 
             <h3 id="trace">Trace a real request</h3>
-            <p>These buttons send a request to the server that delivered this page. The left pane shows the lines the server prints for it, and the right pane shows the real response head.</p>
+            <p>These buttons send a request to the server that delivered this page. The left pane shows the lines the server logs for it, and the right pane shows the real response head.</p>
             <noscript><p class="callout">The request buttons need JavaScript. You can still open <a href="index.html">index.html</a> or <a href="missing.html">missing.html</a> directly.</p></noscript>
             <div class="demo" data-needs-script hidden>
                 <div class="demo__controls">
@@ -274,7 +296,7 @@ sequenceDiagram
                 <div class="demo__output demo__output--split">
                     <div class="terminal">
                         <div class="terminal__bar">Server terminal</div>
-                        <pre data-log><span class="dim">Listening for connections...</span></pre>
+                        <pre data-log><span class="dim">Send a request to see its log lines.</span></pre>
                     </div>
                     <div>
                         <p class="pane__title">Response head</p>
@@ -324,21 +346,23 @@ flowchart TB
                     <tbody>
                         <tr id="mod-main" data-module="main"><th scope="row" data-label="Module"><code>src/main.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Entry point. Sets up the signals, opens the port, runs the accept loop and shuts down.</td><td data-label="Functions"><div class="codes"><code>main()</code></div></td></tr>
                         <tr id="mod-signals" data-module="signals"><th scope="row" data-label="Module"><code>src/signals.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Turns <kbd>Ctrl</kbd>+<kbd>C</kbd> and <code>SIGTERM</code> into a clean stop, and ignores <code>SIGPIPE</code> so a client that leaves can't kill the server.</td><td data-label="Functions"><div class="codes"><code>signals_setup()</code> <code>signals_stop_requested()</code></div></td></tr>
-                        <tr id="mod-connection" data-module="connection"><th scope="row" data-label="Module"><code>src/handlers/connection.c</code></th><td data-label="Layer"><span class="tag l-handlers">Handlers</span></td><td data-label="Job">Serves one client: receives the request, parses and logs it, then asks <code>static_files.c</code> for the answer.</td><td data-label="Functions"><div class="codes"><code>connection_handle()</code></div></td></tr>
-                        <tr id="mod-files" data-module="files"><th scope="row" data-label="Module"><code>src/handlers/static_files.c</code></th><td data-label="Layer"><span class="tag l-handlers">Handlers</span></td><td data-label="Job">Answers with a file from disk, sent in 4&nbsp;KB pieces, or with a short JSON error and <code>404</code>.</td><td data-label="Functions"><div class="codes"><code>static_files_serve()</code></div></td></tr>
+                        <tr id="mod-connection" data-module="connection"><th scope="row" data-label="Module"><code>src/server/connection.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Serves one client: receives the request, parses and logs it, asks <code>router.c</code> for the response and sends it, without the body for <code>HEAD</code>. The only module that uses the client socket.</td><td data-label="Functions"><div class="codes"><code>connection_handle()</code></div></td></tr>
+                        <tr id="mod-router" data-module="router"><th scope="row" data-label="Module"><code>src/server/router.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Holds the route table: <code>GET</code> and <code>HEAD</code> of any path go to <code>static_files.c</code>. Other methods get <code>405</code> with an <code>Allow</code> header, unknown ones <code>501</code>.</td><td data-label="Functions"><div class="codes"><code>router_handle()</code></div></td></tr>
+                        <tr id="mod-files" data-module="files"><th scope="row" data-label="Module"><code>src/handlers/static_files.c</code></th><td data-label="Layer"><span class="tag l-handlers">Handlers</span></td><td data-label="Job">Fills the response with a file from disk, or with a short JSON error and <code>404</code>. It never touches the socket.</td><td data-label="Functions"><div class="codes"><code>static_files_handle()</code></div></td></tr>
                         <tr id="mod-request" data-module="request"><th scope="row" data-label="Module"><code>src/http/request.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Splits the request line into a method and a path. It only reads memory, so it can be tested without a network.</td><td data-label="Functions"><div class="codes"><code>http_request_parse()</code></div></td></tr>
                         <tr id="mod-method" data-module="method"><th scope="row" data-label="Module"><code>src/http/method.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Converts between names like <code>"GET"</code> and the <code>HttpMethod</code> enum, in both directions.</td><td data-label="Functions"><div class="codes"><code>http_method_parse()</code> <code>http_method_name()</code></div></td></tr>
-                        <tr id="mod-response" data-module="response"><th scope="row" data-label="Module"><code>src/http/response.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Holds a response, writes its status line and headers into a buffer, and sends it.</td><td data-label="Functions"><div class="codes"><code>http_response_init()</code> <code>http_response_add_header()</code> <code>http_response_set_body()</code> <code>http_response_set_content_length()</code> <code>http_response_write_head()</code> <code>http_response_send()</code></div></td></tr>
+                        <tr id="mod-response" data-module="response"><th scope="row" data-label="Module"><code>src/http/response.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Describes a response, with a text or file body, and writes its status line and headers into a buffer. It sends nothing.</td><td data-label="Functions"><div class="codes"><code>http_response_init()</code> <code>http_response_add_header()</code> <code>http_response_set_text()</code> <code>http_response_set_file()</code> <code>http_response_write_head()</code> <code>http_response_release()</code></div></td></tr>
                         <tr id="mod-mime" data-module="mime"><th scope="row" data-label="Module"><code>src/http/mime.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Picks the <code>Content-Type</code> from the text after the last dot of the path.</td><td data-label="Functions"><div class="codes"><code>mime_type_from_path()</code> <code>mime_type_string()</code></div></td></tr>
                         <tr id="mod-status" data-module="status"><th scope="row" data-label="Module"><code>src/http/status.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Gives the reason phrase of each status code: <code>404</code> becomes <code>Not Found</code>.</td><td data-label="Functions"><div class="codes"><code>http_status_reason()</code></div></td></tr>
                         <tr id="mod-tcp" data-module="tcp"><th scope="row" data-label="Module"><code>src/net/tcp_server.c</code></th><td data-label="Layer"><span class="tag l-network">Network</span></td><td data-label="Job">Opens the listening socket, accepts clients, and closes it. It knows nothing about HTTP.</td><td data-label="Functions"><div class="codes"><code>tcp_server_open()</code> <code>tcp_server_accept()</code> <code>tcp_server_close()</code></div></td></tr>
+                        <tr id="mod-log" data-module="log"><th scope="row" data-label="Module"><code>src/util/log.c</code></th><td data-label="Layer"><span class="tag">Shared</span></td><td data-label="Job">The only module that writes to the console: one line per message, with the time and a level. <code>INFO</code> goes to stdout, <code>ERROR</code> to stderr, and each line is written at once.</td><td data-label="Functions"><div class="codes"><code>log_info()</code><code>log_error()</code></div></td></tr>
                         <tr id="mod-io" data-module="io"><th scope="row" data-label="Module"><code>src/net/socket_io.c</code></th><td data-label="Layer"><span class="tag l-network">Network</span></td><td data-label="Job">Receives the request as text, and sends a whole buffer even when <code>send()</code> sends less.</td><td data-label="Functions"><div class="codes"><code>socket_receive_text()</code> <code>socket_send_all()</code></div></td></tr>
                     </tbody>
                 </table>
             </div>
 
             <h2 id="configuration">Configuration<a class="anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
-            <p>Every setting lives in <code>include/config.h</code>, so the rest of the code has no magic numbers. Change a value and run <code>make</code> again.</p>
+            <p>The server's settings live in <code>include/config.h</code>. Only the program layer reads it: <code>main.c</code>, <code>connection.c</code> and <code>router.c</code> pass each value down as a function parameter, so the other layers don't depend on it. Change a value and run <code>make</code> again.</p>
             <div class="table-wrap">
                 <table class="table table--stack">
                     <caption><strong>Table 2.</strong> Settings in <code>config.h</code>.</caption>
@@ -348,12 +372,17 @@ flowchart TB
                     <tbody>
                         <tr><th scope="row" data-label="Setting"><code>SERVER_PORT</code></th><td class="num" data-label="Value">8080</td><td data-label="Used for">The TCP port the server listens on.</td></tr>
                         <tr><th scope="row" data-label="Setting"><code>LISTEN_BACKLOG</code></th><td class="num" data-label="Value">3</td><td data-label="Used for">Connections the kernel keeps waiting while the server is busy with a client.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>BUFFER_SIZE</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">Bytes in each buffer: the request, the response head and each file chunk.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>RESPONSE_MAX_HEADERS</code></th><td class="num" data-label="Value">20</td><td data-label="Used for">Custom headers one response can carry.</td></tr>
+                        <tr><th scope="row" data-label="Setting"><code>CLIENT_TIMEOUT_SECONDS</code></th><td class="num" data-label="Value">5</td><td data-label="Used for">Seconds a client can stay silent before the server drops it.</td></tr>
+                        <tr><th scope="row" data-label="Setting"><code>DOCUMENT_ROOT</code></th><td class="num" data-label="Value">"."</td><td data-label="Used for">The folder files are served from. <code>.</code> is the folder the server starts in.</td></tr>
                         <tr><th scope="row" data-label="Setting"><code>SERVER_NAME</code></th><td class="num" data-label="Value">"AWetServerV1.0"</td><td data-label="Used for">The value of the <code>Server</code> header.</td></tr>
+                        <tr><th scope="row" data-label="Setting"><code>REQUEST_MAX_BYTES</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">The longest request the server reads.</td></tr>
+                        <tr><th scope="row" data-label="Setting"><code>RESPONSE_HEAD_MAX</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">Room for the status line and the headers.</td></tr>
+                        <tr><th scope="row" data-label="Setting"><code>FILE_CHUNK_SIZE</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">Bytes of a file read and sent at a time.</td></tr>
                     </tbody>
                 </table>
             </div>
+
+            <p>Two limits size structs of the HTTP code, so they live in its headers: <code>HTTP_PATH_MAX</code> (4096) in <code>http/request.h</code> and <code>HTTP_RESPONSE_MAX_HEADERS</code> (20) in <code>http/response.h</code>.</p>
 
             <h2 id="features">HTTP features<a class="anchor" href="#features" aria-label="Link to this section">#</a></h2>
             <p>One page for each part of HTTP the server implements. Each page has a diagram of the code path and a button that sends a real request.</p>
@@ -365,13 +394,13 @@ flowchart TB
                 </li>
                 <li class="card">
                     <h3><a href="pages/methods.html">Methods</a></h3>
-                    <p>Seven methods recognized by name, and why they all get the same answer.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">method.c</span><span class="tag tag--mono l-handlers">connection.c</span></p>
+                    <p>Seven methods recognized by name, and the route table that serves two of them.</p>
+                    <p class="card__tags"><span class="tag tag--mono l-http">method.c</span><span class="tag tag--mono l-program">router.c</span></p>
                 </li>
                 <li class="card">
                     <h3><a href="pages/status.html">Status codes</a></h3>
-                    <p>The only two codes the server sends, <code>200</code> and <code>404</code>, and how it picks one.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">status.c</span><span class="tag tag--mono l-handlers">static_files.c</span></p>
+                    <p>The four codes the server sends, <code>200</code>, <code>404</code>, <code>405</code> and <code>501</code>, and how it picks one.</p>
+                    <p class="card__tags"><span class="tag tag--mono l-http">status.c</span><span class="tag tag--mono l-program">router.c</span><span class="tag tag--mono l-handlers">static_files.c</span></p>
                 </li>
                 <li class="card">
                     <h3><a href="pages/headers.html">Headers</a></h3>
@@ -395,9 +424,9 @@ flowchart TB
             <ul>
                 <li><strong>Keep-alive.</strong> Every connection closes after one response.</li>
                 <li><strong>Query strings.</strong> <code>?page=2</code> becomes part of the file name.</li>
-                <li><strong>Request headers and bodies</strong> are never read, and <code>HEAD</code> responses still carry a body.</li>
+                <li><strong>Request headers and bodies</strong> are never read.</li>
                 <li><strong>A default page.</strong> <code>/</code> returns 404: ask for <code>/index.html</code>.</li>
-                <li><strong>Path checks.</strong> A client that sends <code>/../</code> can read files outside the folder.</li>
+                <li><strong>403 Forbidden.</strong> Paths with <code>..</code> are blocked, but answered with 404, as if the file didn't exist.</li>
                 <li><strong>Chunked transfer, compression and HTTPS.</strong></li>
                 <li><strong>Writes.</strong> The server never writes a file.</li>
             </ul>
@@ -428,8 +457,8 @@ flowchart TB
             const figure = document.querySelector("#fig-architecture");
             const inspector = figure.querySelector("[data-inspector]");
             const emptyInspector = inspector.innerHTML;
-            const LAYERS = { program: "Program", handlers: "Handlers", http: "HTTP", network: "Network" };
-            const LAYER_CLASS = { program: "l-program", handlers: "l-handlers", http: "l-http", network: "l-network" };
+            const LAYERS = { program: "Program", handlers: "Handlers", http: "HTTP", network: "Network", shared: "Shared" };
+            const LAYER_CLASS = { program: "l-program", handlers: "l-handlers", http: "l-http", network: "l-network", shared: "" };
 
             // What Table 1 says about each module
             const modules = {};
@@ -553,7 +582,7 @@ flowchart TB
                         continue;
                     }
                     const id = match[1];
-                    const layer = ["program", "handlers", "http", "network"].find((name) => node.classList.contains(name));
+                    const layer = ["program", "handlers", "http", "network", "shared"].find((name) => node.classList.contains(name));
                     node.dataset.module = id;
                     node.dataset.layer = layer ?? "";
                     node.setAttribute("tabindex", "0");
@@ -620,7 +649,7 @@ flowchart TB
                         setPill(pill, res);
                         meta.textContent = `GET ${path} · ${number.format(body.byteLength)} bytes of body · ${ms.toFixed(1)} ms · ` +
                             (res.ok ? "the “fopen() succeeds” branch of Figure 3 ran" : "the “fopen() fails” branch of Figure 3 ran");
-                        renderLog(log, ["Listening for connections...", ...serverLog("GET", path, res.ok)]);
+                        renderLog(log, serverLog("GET", path, res.ok));
                         const note = res.ok
                             ? make("span", "h-note", `(${number.format(body.byteLength)} bytes of file follow)`)
                             : new TextDecoder().decode(body);

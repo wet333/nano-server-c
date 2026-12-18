@@ -5,8 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "net/socket_io.h"
-
 // A buffer that text is appended to. Once something doesn't fit, `overflow`
 // stays true and later appends do nothing.
 typedef struct {
@@ -43,11 +41,11 @@ void http_response_init(HttpResponse *response, HttpStatus status, MimeType cont
     response->content_type = content_type;
     response->content_length = 0;
     response->header_count = 0;
-    response->body = NULL;
+    response->body = (HttpBody){ .kind = HTTP_BODY_NONE, .text = NULL, .file = NULL };
 }
 
 void http_response_add_header(HttpResponse *response, const char *name, const char *value) {
-    if (response->header_count >= RESPONSE_MAX_HEADERS) {
+    if (response->header_count >= HTTP_RESPONSE_MAX_HEADERS) {
         return;
     }
 
@@ -56,16 +54,20 @@ void http_response_add_header(HttpResponse *response, const char *name, const ch
     response->header_count++;
 }
 
-void http_response_set_body(HttpResponse *response, const char *body) {
-    response->body = body;
-    response->content_length = (body != NULL) ? strlen(body) : 0;
+void http_response_set_text(HttpResponse *response, const char *text) {
+    response->body.kind = HTTP_BODY_TEXT;
+    response->body.text = text;
+    response->content_length = strlen(text);
 }
 
-void http_response_set_content_length(HttpResponse *response, size_t length) {
-    response->content_length = length;
+void http_response_set_file(HttpResponse *response, FILE *file, size_t size) {
+    response->body.kind = HTTP_BODY_FILE;
+    response->body.file = file;
+    response->content_length = size;
 }
 
-size_t http_response_write_head(const HttpResponse *response, char *buffer, size_t size) {
+size_t http_response_write_head(const HttpResponse *response, const char *server_name,
+                                char *buffer, size_t size) {
     TextBuffer head = { .data = buffer, .size = size, .length = 0, .overflow = false };
 
     // Status line
@@ -75,7 +77,7 @@ size_t http_response_write_head(const HttpResponse *response, char *buffer, size
     text_append(&head, "Content-Type: %s\r\n", mime_type_string(response->content_type));
     text_append(&head, "Content-Length: %zu\r\n", response->content_length);
     text_append(&head, "Connection: close\r\n");
-    text_append(&head, "Server: %s\r\n", SERVER_NAME);
+    text_append(&head, "Server: %s\r\n", server_name);
 
     // Custom headers
     for (size_t i = 0; i < response->header_count; i++) {
@@ -88,22 +90,11 @@ size_t http_response_write_head(const HttpResponse *response, char *buffer, size
     return head.overflow ? 0 : head.length;
 }
 
-int http_response_send(int socket_fd, const HttpResponse *response) {
-    char head[BUFFER_SIZE];
-    size_t head_length = http_response_write_head(response, head, sizeof(head));
-
-    if (head_length == 0) {
-        fprintf(stderr, "Response head doesn't fit in %zu bytes\n", sizeof(head));
-        return -1;
+void http_response_release(HttpResponse *response) {
+    if (response->body.kind == HTTP_BODY_FILE && response->body.file != NULL) {
+        fclose(response->body.file);
+        response->body.file = NULL;
     }
 
-    if (socket_send_all(socket_fd, head, head_length) != 0) {
-        return -1;
-    }
-
-    if (response->body != NULL) {
-        return socket_send_all(socket_fd, response->body, response->content_length);
-    }
-
-    return 0;
+    response->body.kind = HTTP_BODY_NONE;
 }

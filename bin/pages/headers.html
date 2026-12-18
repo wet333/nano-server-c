@@ -63,6 +63,7 @@
                 <p class="lede">Before the body, every response sends a status line and a few headers. They tell the browser what the body is, how long it is, and that the connection will close.</p>
                 <p class="involved"><span class="involved__label">Modules</span>
                     <a class="tag tag--mono l-handlers" href="../index.html#mod-files">static_files.c</a>
+                    <a class="tag tag--mono l-program" href="../index.html#mod-connection">connection.c</a>
                     <a class="tag tag--mono l-http" href="../index.html#mod-response">response.c</a>
                     <a class="tag tag--mono l-http" href="../index.html#mod-mime">mime.c</a>
                     <a class="tag tag--mono l-network" href="../index.html#mod-io">socket_io.c</a>
@@ -84,13 +85,13 @@
 flowchart TB
     subgraph sFill ["static_files.c fills the struct"]
         direction LR
-        init["<b>http_response_init()</b><br/><small>status 200, Content-Type</small>"] --> length["<b>http_response_set_content_length()</b><br/><small>the file size</small>"] --> extra["<b>http_response_add_header()</b><br/><small>Server-Token</small>"]
+        init["<b>http_response_init()</b><br/><small>status 200, Content-Type</small>"] --> length["<b>http_response_set_file()</b><br/><small>the open file and its size</small>"] --> extra["<b>http_response_add_header()</b><br/><small>Server-Token</small>"]
     end
-    subgraph sSend ["response.c writes and sends it"]
+    subgraph sSend ["connection.c writes and sends it"]
         direction LR
         write["<b>http_response_write_head()</b><br/><small>status line, 4 fixed headers,<br/>extra headers, blank line</small>"] --> io["<b>socket_send_all()</b><br/><small>the whole head</small>"]
     end
-    sFill -->|"http_response_send()"| sSend
+    sFill -->|"the filled HttpResponse"| sSend
     class init,length,extra handlers
     class write http
     class io network
@@ -99,7 +100,7 @@ flowchart TB
     classDef network stroke-width: 1px
 </pre>
                 </div>
-                <figcaption><strong>Fixed headers, then extra ones.</strong> Every response gets <code>Content-Type</code>, <code>Content-Length</code>, <code>Connection</code> and <code>Server</code>. Up to 20 extra headers (<code>RESPONSE_MAX_HEADERS</code>) follow.</figcaption>
+                <figcaption><strong>Fixed headers, then extra ones.</strong> Every response gets <code>Content-Type</code>, <code>Content-Length</code>, <code>Connection</code> and <code>Server</code>. Up to 20 extra headers (<code>HTTP_RESPONSE_MAX_HEADERS</code>) follow.</figcaption>
             </figure>
 
             <h2 id="anatomy">Anatomy of a response<a class="anchor" href="#anatomy" aria-label="Link to this section">#</a></h2>
