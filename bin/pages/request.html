@@ -3,167 +3,183 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="How Nano Server C reads the request line: the method, the path and the version.">
-    <title>1. Request Line · Nano Server C</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 1h12v6c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8z' fill='%239a1c14' stroke='%23b8860b'/%3E%3Cpath d='M8 3v10M4.5 7h7' stroke='%23f1e5c5' stroke-width='1.6'/%3E%3C/svg%3E">
+    <meta name="description" content="How Nano Server C reads the request line: the method, the path, and what it ignores.">
+    <title>Request line · Nano Server C</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' font-weight='700' fill='%23fff' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="page">
-        <header class="banner">
-            <a href="../index.html" aria-label="Nano Server C: home">
-<pre class="art" aria-hidden="true">░█▀█░█▀█░█▀█░█▀█░░░█▀▀░█▀▀░█▀▄░█░█░█▀▀░█▀▄░░░█▀▀
-░█░█░█▀█░█░█░█░█░░░▀▀█░█▀▀░█▀▄░▀▄▀░█▀▀░█▀▄░░░█░░
-░▀░▀░▀░▀░▀░▀░▀▀▀░░░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░░▀▀▀</pre>
-            </a>
-            <p class="motto">~ A tiny web server written in C ~</p>
-        </header>
 
-        <div class="layout">
-            <nav class="map" aria-label="Map of the castle">
-                <p class="map__title">Map of the Castle</p>
+    <header class="topbar">
+        <div class="topbar__inner">
+            <a class="brand" href="../index.html"><span class="brand__mark" aria-hidden="true">N</span>Nano Server C</a>
+            <span class="version">v1.0</span>
+            <nav class="topnav" aria-label="Main">
                 <ul>
-                    <li><a href="../index.html">Home</a></li>
-                    <li><a href="request.html" aria-current="page">1. Request line</a></li>
-                    <li><a href="methods.html">2. Methods</a></li>
-                    <li><a href="status.html">3. Status codes</a></li>
-                    <li><a href="headers.html">4. Headers</a></li>
-                    <li><a href="mime.html">5. Content types</a></li>
-                    <li><a href="streaming.html">6. Streaming</a></li>
+                    <li><a href="../index.html#architecture">Architecture</a></li>
+                    <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                    <li><a href="request.html" aria-current="true">HTTP features</a></li>
                 </ul>
             </nav>
+        </div>
+    </header>
 
-            <main id="main">
-                <h1><span class="numeral">Chamber 1</span>The Request Line</h1>
-                <p class="lead">Every request starts with one line, the <em>request line</em>. It holds three things: the method, the path and the HTTP version. The server reads this line and ignores the rest of the request.</p>
-                <p>Your browser asked for this page with this line:</p>
-                <pre class="scroll" data-own-request>GET /pages/request.html HTTP/1.1</pre>
-
-                <h2>How the Server Reads It</h2>
-                <pre class="scroll scroll--fixed" aria-hidden="true">GET /pages/request.html HTTP/1.1
-\_/ \_________________/ \______/
- |           |             |
- |           |             +-- version: read, then ignored
- |           +-- path: drop the first /, open the rest
- +-- method: written to the log</pre>
-                <ul>
-                    <li><strong>The method</strong> is the word before the first space. The server writes it to its log. See <a href="methods.html">Chamber 2</a>.</li>
-                    <li><strong>The path</strong> goes up to the next space. The server removes the first <code>/</code> and opens the rest as a file, relative to the folder where the server was started. <code>/pages/request.html</code> becomes <code>pages/request.html</code>.</li>
-                    <li><strong>The version</strong> is read, then ignored. The response always starts with <code>HTTP/1.1</code>.</li>
-                </ul>
-
-                <h2>Try It</h2>
-                <noscript><p><em>The button on this page needs JavaScript. The links still work.</em></p></noscript>
-                <form data-herald data-needs-script hidden>
-                    <div class="field">
-                        <label for="path">Path to request</label>
-                        <input id="path" name="path" type="text" value="/index.html" spellcheck="false" autocomplete="off">
-                    </div>
-                    <div class="controls">
-                        <button class="button" type="submit">⚔ Send request</button>
-                    </div>
-                    <p>Or try one of these:</p>
-                    <div class="controls">
-                        <button class="button" type="button" data-preset="index.html">/index.html</button>
-                        <button class="button" type="button" data-preset="samples/info.json">/samples/info.json</button>
-                        <button class="button" type="button" data-preset="index.html?v=1">/index.html?v=1</button>
-                        <button class="button" type="button" data-preset="missing.html">/missing.html</button>
-                    </div>
-                </form>
-                <div class="verdict" aria-live="polite">
-                    <p class="seal seal--waiting" data-seal>Waiting</p>
-                    <pre class="scroll" data-scroll>Enter a path and send the request.</pre>
-                </div>
-
-                <h2>What the Server Ignores</h2>
-                <ul>
-                    <li>Everything after the first line: headers such as <code>Host</code> and <code>User-Agent</code>, and the body.</li>
-                    <li>Query strings: <code>/index.html?v=1</code> asks for a file named <code>index.html?v=1</code>, which doesn't exist. Try it above.</li>
-                    <li>Percent-encoding: <code>%20</code> isn't turned back into a space.</li>
-                </ul>
-                <p class="forge"><strong>In the code</strong> <code>src/http/request.c</code>: <code>http_request_parse()</code> splits the first line into the method and the path. <code>src/net/socket_io.c</code> reads the bytes from the socket.</p>
-
-                <nav class="ring" aria-label="Previous and next chamber">
-                    <p class="ring__title">More Chambers</p>
+    <div class="layout">
+        <aside class="sidebar">
+            <details data-menu>
+                <summary>Menu</summary>
+                <nav aria-label="Documentation">
+                    <p class="sidebar__group">Overview</p>
                     <ul>
-                        <li><a href="../index.html" rel="prev">« Home</a></li>
-                        <li><a href="methods.html" rel="next">2. Methods »</a></li>
+                        <li><a href="../index.html#introduction">Introduction</a></li>
+                        <li><a href="../index.html#quick-start">Quick start</a></li>
+                        <li><a href="../index.html#system-context">System context</a></li>
+                        <li><a href="../index.html#architecture">Architecture</a></li>
+                        <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                        <li><a href="../index.html#process-lifecycle">Process lifecycle</a></li>
+                        <li><a href="../index.html#modules">Modules</a></li>
+                        <li><a href="../index.html#configuration">Configuration</a></li>
+                        <li><a href="../index.html#features">HTTP features</a></li>
+                        <li><a href="../index.html#limitations">Limitations</a></li>
+                    </ul>
+                    <p class="sidebar__group">HTTP features</p>
+                    <ul>
+                        <li><a href="request.html" aria-current="page">Request line</a></li>
+                        <li><a href="methods.html">Methods</a></li>
+                        <li><a href="status.html">Status codes</a></li>
+                        <li><a href="headers.html">Headers</a></li>
+                        <li><a href="mime.html">Content types</a></li>
+                        <li><a href="streaming.html">Streaming</a></li>
                     </ul>
                 </nav>
-            </main>
-        </div>
+            </details>
+        </aside>
 
-        <footer class="colophon">
-            <p class="sword" aria-hidden="true">o==[]::::::::::::::&gt; ⚜ &lt;::::::::::::::[]==o</p>
-            <ul class="badges">
-                <li><span class="badge badge--c" role="img" aria-label="Served by C">Served<br>by C</span></li>
-                <li><span class="badge badge--candle" role="img" aria-label="Best viewed by candlelight">Best viewed by candle</span></li>
-                <li><span class="badge badge--quill" role="img" aria-label="Made with a quill">Made with a quill</span></li>
+        <main id="main" class="doc">
+            <header class="page-head">
+                <p class="eyebrow">HTTP features · 1 of 6</p>
+                <h1>Request line</h1>
+                <p class="lede">Every request starts with one line that holds three things: the method, the path and the HTTP version. The server reads this line and ignores everything after it.</p>
+                <p class="involved"><span class="involved__label">Modules</span>
+                    <a class="tag tag--mono l-network" href="../index.html#mod-io">socket_io.c</a>
+                    <a class="tag tag--mono l-handlers" href="../index.html#mod-connection">connection.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-request">request.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-method">method.c</a>
+                </p>
+            </header>
+
+            <h2 id="from-bytes">From bytes to a file name<a class="anchor" href="#from-bytes" aria-label="Link to this section">#</a></h2>
+            <p>The server receives the request as text, keeps two words of the first line, and opens the file that the path names.</p>
+
+            <figure class="diagram" data-diagram>
+                <div class="diagram__bar">
+                    <p class="diagram__title">Figure 1 <span>· What happens to the request text</span></p>
+                    <div class="diagram__tools" data-needs-script hidden>
+                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
+                    </div>
+                </div>
+                <div class="diagram__body" data-min style="--min: 560px">
+<pre class="mermaid">
+flowchart TB
+    raw["<b>Request text</b><br/><small>GET /pages/request.html HTTP/1.1<br/>Host: localhost:8080<br/>...</small>"]
+    raw -->|"http_request_parse()"| method["<b>Method</b><br/><small>up to the first space</small>"]
+    raw -->|"http_request_parse()"| path["<b>Path</b><br/><small>up to the next space, without the first /</small>"]
+    raw -.->|ignored| rest["<b>Version, headers, body</b><br/><small>never read</small>"]
+    method -->|"http_method_parse()"| enum["HTTP_METHOD_GET<br/><small>written to the log</small>"]
+    path -->|"static_files_serve()"| file[("fopen(pages/request.html)")]
+    class raw network
+    class method,path,enum http
+    class rest external
+    classDef network stroke-width: 1px
+    classDef http stroke-width: 1px
+    classDef external stroke-dasharray: 4 3
+</pre>
+                </div>
+                <figcaption><strong>One line in, one file out.</strong> <code>socket_receive_text()</code> reads up to 4,095 bytes with a single <code>recv()</code>. <code>http_request_parse()</code> only reads memory, so it can be tested without a network.</figcaption>
+            </figure>
+
+            <h2 id="anatomy">Anatomy of the line<a class="anchor" href="#anatomy" aria-label="Link to this section">#</a></h2>
+            <p>Your browser asked for this page with this line:</p>
+            <div class="anatomy" aria-label="The request line, in three parts">
+                <div class="anatomy__part">
+                    <code>GET</code>
+                    <p class="anatomy__label"><strong>Method</strong>Up to the first space. Written to the log.</p>
+                </div>
+                <div class="anatomy__part anatomy__part--used">
+                    <code data-own-path>/pages/request.html</code>
+                    <p class="anatomy__label"><strong>Path</strong>Up to the next space. The first <code>/</code> is dropped, and the rest is opened as a file.</p>
+                </div>
+                <div class="anatomy__part anatomy__part--ignored">
+                    <code>HTTP/1.1</code>
+                    <p class="anatomy__label"><strong>Version</strong>Read, then ignored. Every response says <code>HTTP/1.1</code>.</p>
+                </div>
+            </div>
+            <p>The path is relative to the folder where the server was started. Started from <code>bin/</code>, the path <code>/pages/request.html</code> opens the file <code>pages/request.html</code>.</p>
+
+            <h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+            <p>Send any path to the server and read the response head it sends back.</p>
+            <noscript><p class="callout">The form needs JavaScript. You can still open <a href="../index.html">index.html</a> or <a href="../missing.html">missing.html</a> directly.</p></noscript>
+            <div class="demo" data-view data-needs-script hidden>
+                <form class="demo__controls" data-form>
+                    <div class="field">
+                        <label for="path">Path to request</label>
+                        <div class="field__row">
+                            <input id="path" name="path" type="text" value="/index.html" spellcheck="false" autocomplete="off">
+                            <button class="button button--primary" type="submit">Send</button>
+                        </div>
+                    </div>
+                    <p class="demo__label">Or try one of these</p>
+                    <div class="actions">
+                        <button class="button button--sm" type="button" data-preset="index.html">/index.html</button>
+                        <button class="button button--sm" type="button" data-preset="samples/info.json">/samples/info.json</button>
+                        <button class="button button--sm" type="button" data-preset="index.html?v=1">/index.html?v=1</button>
+                        <button class="button button--sm" type="button" data-preset="missing.html">/missing.html</button>
+                    </div>
+                </form>
+                <div class="demo__status" aria-live="polite"><span class="pill" data-pill>Idle</span><span data-meta>Enter a path and send the request.</span></div>
+                <pre class="response" data-head>No response yet.</pre>
+            </div>
+
+            <h2 id="ignored">What the server ignores<a class="anchor" href="#ignored" aria-label="Link to this section">#</a></h2>
+            <ul>
+                <li><strong>Everything after the first line:</strong> headers such as <code>Host</code> and <code>User-Agent</code>, and the body.</li>
+                <li><strong>Query strings:</strong> <code>/index.html?v=1</code> asks for a file named <code>index.html?v=1</code>, which doesn't exist. Try it above.</li>
+                <li><strong>Percent-encoding:</strong> <code>%20</code> isn't turned back into a space.</li>
             </ul>
-            <p>Best viewed by candlelight at 800 × 600.</p>
-            <p>Every page, picture and stylesheet on this site was sent by Nano Server C, one request at a time.</p>
-        </footer>
+
+            <nav class="pager" aria-label="Previous and next page">
+                <a href="../index.html#features"><span class="pager__dir">Previous</span><span class="pager__title">← Overview</span></a>
+                <a class="pager__next" href="methods.html" rel="next"><span class="pager__dir">Next</span><span class="pager__title">Methods →</span></a>
+            </nav>
+        </main>
     </div>
+
+    <footer class="site-footer">
+        <div class="site-footer__inner">
+            <p>Every file of this site was sent by Nano Server C, one request at a time.</p>
+            <p>Diagrams drawn with <a href="../vendor/mermaid-LICENSE.txt">Mermaid 11.17.2</a> (MIT).</p>
+        </div>
+    </footer>
+
+    <script src="../vendor/mermaid.min.js"></script>
+    <script src="../assets/site.js"></script>
     <script>
         (() => {
             "use strict";
 
-            const NAMES = {
-                "content-type": "Content-Type",
-                "content-length": "Content-Length",
-                "connection": "Connection",
-                "server": "Server",
-                "server-token": "Server-Token",
-            };
-            const ORDER = Object.keys(NAMES);
-            const number = new Intl.NumberFormat("en");
+            const { make, summon, showResponse, number } = window.Site;
 
-            for (const el of document.querySelectorAll("[data-needs-script]")) {
-                el.hidden = false;
-            }
-
-            // Send one request and read the whole response. Reading every byte
-            // keeps the server from logging a client that left halfway.
-            async function summon(path, options = {}) {
-                const started = performance.now();
-                const res = await fetch(path, { cache: "no-store", ...options });
-                const body = await res.arrayBuffer();
-                return { res, body, ms: performance.now() - started };
-            }
-
-            // The response head, rebuilt in the order the server writes it.
-            function head(res) {
-                const rank = (name) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
-                const names = [...res.headers.keys()].sort((a, b) => rank(a) - rank(b));
-                const lines = names.map((name) => `${NAMES[name] ?? name}: ${res.headers.get(name)}`);
-                return [`HTTP/1.1 ${res.status} ${res.statusText}`, ...lines].join("\n");
-            }
-
-            // Press the status code into the wax seal.
-            function stamp(seal, res) {
-                const reason = document.createElement("small");
-                reason.textContent = res.statusText;
-                seal.className = res.ok ? "seal" : "seal seal--error";
-                seal.replaceChildren(String(res.status), reason);
-            }
-
-            function noAnswer(seal, scroll) {
-                seal.className = "seal seal--waiting";
-                seal.textContent = "No response";
-                scroll.textContent = "No response. Is the server still running?";
-            }
-
+            // The site root, whether the server runs from bin/ or from the project root
             const siteRoot = new URL("../", location.href);
-            const form = document.querySelector("[data-herald]");
-            const input = document.getElementById("path");
-            const seal = document.querySelector("[data-seal]");
-            const scroll = document.querySelector("[data-scroll]");
+            const view = document.querySelector("[data-view]");
+            const form = view.querySelector("[data-form]");
+            const input = form.querySelector("input");
 
-            document.querySelector("[data-own-request]").textContent = `GET ${location.pathname} HTTP/1.1`;
+            document.querySelector("[data-own-path]").textContent = location.pathname;
             input.value = new URL("index.html", siteRoot).pathname;
 
-            for (const button of document.querySelectorAll("[data-preset]")) {
+            for (const button of form.querySelectorAll("[data-preset]")) {
                 const url = new URL(button.dataset.preset, siteRoot);
                 button.textContent = url.pathname + url.search;
                 button.addEventListener("click", () => {
@@ -178,10 +194,15 @@
                 const path = url.pathname + url.search;
                 try {
                     const { res, body, ms } = await summon(path);
-                    stamp(seal, res);
-                    scroll.textContent = `GET ${path} HTTP/1.1\n\n${head(res)}\n\n(${number.format(body.byteLength)} bytes of body in ${ms.toFixed(1)} ms)`;
+                    showResponse(view, {
+                        res,
+                        meta: `GET ${path} HTTP/1.1 · ${ms.toFixed(1)} ms`,
+                        note: res.ok
+                            ? make("span", "h-note", `(${number.format(body.byteLength)} bytes of body)`)
+                            : new TextDecoder().decode(body),
+                    });
                 } catch {
-                    noAnswer(seal, scroll);
+                    showResponse(view, { res: null });
                 }
             });
         })();

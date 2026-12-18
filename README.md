@@ -31,7 +31,7 @@ Open <http://localhost:8080/index.html> in a browser, or use curl:
 curl -i http://localhost:8080/index.html
 ```
 
-The `bin/` directory also holds a demo site: a medieval castle's homepage in 1990s web style. Each "chamber" is one page about one HTTP feature the server implements (the request line, methods, status codes, headers, content types and streaming a 2 MB file), with a button that sends a real request and shows the real answer. All links are relative, so the site also works if you start the server from the project root and open <http://localhost:8080/bin/index.html>.
+The `bin/` directory also holds a demo site: the documentation of the server, served by the server itself. Its home page explains the architecture with four diagrams drawn by [Mermaid](https://mermaid.js.org/): the system context, the module dependencies (click a module to see what it calls and what calls it), one request from connect to close, and the main loop. Six more pages cover the HTTP features the server implements (the request line, methods, status codes, headers, content types and streaming a 2 MB file), each with a diagram of its code path and a button that sends a real request and shows the real answer. Mermaid is vendored in `bin/vendor/`, so the site needs no network. All links are relative, so the site also works if you start the server from the project root and open <http://localhost:8080/bin/index.html>.
 
 Press `Ctrl+C` to stop the server. It closes its socket before exiting, and you can start it again right away.
 
@@ -188,12 +188,13 @@ nano-server-c/
 │       └── static_files.c    # A file from disk: 200 and its bytes, or 404
 ├── include/                  # One header per module, same folders as src/, plus config.h
 ├── bin/                      # The compiled server and the demo site it serves
-│   ├── index.html            # Home page: the map of all chambers
+│   ├── index.html            # Home page: overview and architecture diagrams
 │   ├── pages/                # One page per HTTP feature
 │   ├── styles.css            # The one stylesheet for every page
-│   ├── images/               # Parchment and stone background tiles (PNG)
+│   ├── assets/site.js        # Shared script: navigation, diagrams, demo helpers
+│   ├── vendor/               # Mermaid 11.17.2 (MIT), which draws the diagrams
 │   ├── image_0001.png        # 2 MB image for the streaming demo
-│   └── samples/              # info.json and notes.txt, to test other MIME types
+│   └── samples/              # info.json, chip.png and notes.txt, to test other MIME types
 ├── build/                    # Object files and dependency files (generated, ignored by git)
 ├── DESIGN.md                 # Design decisions for the demo site
 ├── Makefile

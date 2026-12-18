@@ -3,160 +3,174 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="The HTTP methods Nano Server C recognizes, and why it answers them all the same way.">
-    <title>2. Methods · Nano Server C</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 1h12v6c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8z' fill='%239a1c14' stroke='%23b8860b'/%3E%3Cpath d='M8 3v10M4.5 7h7' stroke='%23f1e5c5' stroke-width='1.6'/%3E%3C/svg%3E">
+    <meta name="description" content="The HTTP methods Nano Server C recognizes, and why they all get the same answer.">
+    <title>Methods · Nano Server C</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' font-weight='700' fill='%23fff' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="page">
-        <header class="banner">
-            <a href="../index.html" aria-label="Nano Server C: home">
-<pre class="art" aria-hidden="true">░█▀█░█▀█░█▀█░█▀█░░░█▀▀░█▀▀░█▀▄░█░█░█▀▀░█▀▄░░░█▀▀
-░█░█░█▀█░█░█░█░█░░░▀▀█░█▀▀░█▀▄░▀▄▀░█▀▀░█▀▄░░░█░░
-░▀░▀░▀░▀░▀░▀░▀▀▀░░░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░░▀▀▀</pre>
-            </a>
-            <p class="motto">~ A tiny web server written in C ~</p>
-        </header>
 
-        <div class="layout">
-            <nav class="map" aria-label="Map of the castle">
-                <p class="map__title">Map of the Castle</p>
+    <header class="topbar">
+        <div class="topbar__inner">
+            <a class="brand" href="../index.html"><span class="brand__mark" aria-hidden="true">N</span>Nano Server C</a>
+            <span class="version">v1.0</span>
+            <nav class="topnav" aria-label="Main">
                 <ul>
-                    <li><a href="../index.html">Home</a></li>
-                    <li><a href="request.html">1. Request line</a></li>
-                    <li><a href="methods.html" aria-current="page">2. Methods</a></li>
-                    <li><a href="status.html">3. Status codes</a></li>
-                    <li><a href="headers.html">4. Headers</a></li>
-                    <li><a href="mime.html">5. Content types</a></li>
-                    <li><a href="streaming.html">6. Streaming</a></li>
+                    <li><a href="../index.html#architecture">Architecture</a></li>
+                    <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                    <li><a href="request.html" aria-current="true">HTTP features</a></li>
                 </ul>
             </nav>
+        </div>
+    </header>
 
-            <main id="main">
-                <h1><span class="numeral">Chamber 2</span>Methods</h1>
-                <p class="lead">The first word of every request is its method: what the client wants to do. The server recognizes seven methods by name. But it only knows how to do one thing, send a file, so it answers every method the same way.</p>
-                <div class="table-wrap">
-                    <table class="ledger">
-                        <caption>Each method is sent for this page, one after another.</caption>
-                        <thead>
-                            <tr><th scope="col">Method</th><th scope="col">What it means in HTTP</th><th scope="col">Server response</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr data-method="GET"><th scope="row"><code>GET</code></th><td>Get a resource.</td><td class="result">—</td></tr>
-                            <tr data-method="POST"><th scope="row"><code>POST</code></th><td>Send data for the server to process.</td><td class="result">—</td></tr>
-                            <tr data-method="PUT"><th scope="row"><code>PUT</code></th><td>Store a resource at this path.</td><td class="result">—</td></tr>
-                            <tr data-method="DELETE"><th scope="row"><code>DELETE</code></th><td>Delete the resource.</td><td class="result">—</td></tr>
-                            <tr data-method="PATCH"><th scope="row"><code>PATCH</code></th><td>Change part of a resource.</td><td class="result">—</td></tr>
-                            <tr data-method="HEAD"><th scope="row"><code>HEAD</code></th><td>Like GET, but only the headers.</td><td class="result">—</td></tr>
-                            <tr data-method="OPTIONS"><th scope="row"><code>OPTIONS</code></th><td>Ask which methods are allowed.</td><td class="result">—</td></tr>
-                            <tr data-method="BREW"><th scope="row"><code>BREW</code></th><td>Not a real method. The server logs it as UNKNOWN.</td><td class="result">—</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <noscript><p><em>The button on this page needs JavaScript. The links still work.</em></p></noscript>
-                <div class="controls" data-needs-script hidden>
-                    <button class="button" type="button" data-send-all>⚔ Send all eight methods</button>
-                </div>
-                <p>Look at the terminal where the server is running while you press the button. Each request shows up as <code>Request Method: POST</code> and so on, and <code>BREW</code> shows up as <code>Request Method: UNKNOWN</code>.</p>
-
-                <h2>Why Are They All the Same?</h2>
-                <p><code>http_method_parse()</code> turns the first word into one of eight values, and <code>connection_handle()</code> writes it to the log. Then it calls <code>static_files_serve()</code> whatever the method is. The body sent with <code>POST</code>, <code>PUT</code> and <code>PATCH</code> is never read.</p>
-                <p>For <code>HEAD</code>, the server sends the whole file anyway. HTTP says a <code>HEAD</code> response has no body, so your browser throws those bytes away, and the table shows 0.</p>
-                <p>A complete server would save the body of a <code>PUT</code>, delete a file on <code>DELETE</code>, and answer <code>OPTIONS</code> with an <code>Allow</code> header. This one only reads files.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/http/method.c</code>: <code>http_method_parse()</code>. The log line is written in <code>src/handlers/connection.c</code>.</p>
-
-                <nav class="ring" aria-label="Previous and next chamber">
-                    <p class="ring__title">More Chambers</p>
+    <div class="layout">
+        <aside class="sidebar">
+            <details data-menu>
+                <summary>Menu</summary>
+                <nav aria-label="Documentation">
+                    <p class="sidebar__group">Overview</p>
                     <ul>
-                        <li><a href="request.html" rel="prev">« 1. Request line</a></li>
-                        <li><a href="../index.html">Home</a></li>
-                        <li><a href="status.html" rel="next">3. Status codes »</a></li>
+                        <li><a href="../index.html#introduction">Introduction</a></li>
+                        <li><a href="../index.html#quick-start">Quick start</a></li>
+                        <li><a href="../index.html#system-context">System context</a></li>
+                        <li><a href="../index.html#architecture">Architecture</a></li>
+                        <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                        <li><a href="../index.html#process-lifecycle">Process lifecycle</a></li>
+                        <li><a href="../index.html#modules">Modules</a></li>
+                        <li><a href="../index.html#configuration">Configuration</a></li>
+                        <li><a href="../index.html#features">HTTP features</a></li>
+                        <li><a href="../index.html#limitations">Limitations</a></li>
+                    </ul>
+                    <p class="sidebar__group">HTTP features</p>
+                    <ul>
+                        <li><a href="request.html">Request line</a></li>
+                        <li><a href="methods.html" aria-current="page">Methods</a></li>
+                        <li><a href="status.html">Status codes</a></li>
+                        <li><a href="headers.html">Headers</a></li>
+                        <li><a href="mime.html">Content types</a></li>
+                        <li><a href="streaming.html">Streaming</a></li>
                     </ul>
                 </nav>
-            </main>
-        </div>
+            </details>
+        </aside>
 
-        <footer class="colophon">
-            <p class="sword" aria-hidden="true">o==[]::::::::::::::&gt; ⚜ &lt;::::::::::::::[]==o</p>
-            <ul class="badges">
-                <li><span class="badge badge--c" role="img" aria-label="Served by C">Served<br>by C</span></li>
-                <li><span class="badge badge--candle" role="img" aria-label="Best viewed by candlelight">Best viewed by candle</span></li>
-                <li><span class="badge badge--quill" role="img" aria-label="Made with a quill">Made with a quill</span></li>
-            </ul>
-            <p>Best viewed by candlelight at 800 × 600.</p>
-            <p>Every page, picture and stylesheet on this site was sent by Nano Server C, one request at a time.</p>
-        </footer>
+        <main id="main" class="doc">
+            <header class="page-head">
+                <p class="eyebrow">HTTP features · 2 of 6</p>
+                <h1>Methods</h1>
+                <p class="lede">The server knows seven method names, writes the method to its log, and then does the same thing for all of them: it sends the file.</p>
+                <p class="involved"><span class="involved__label">Modules</span>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-request">request.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-method">method.c</a>
+                    <a class="tag tag--mono l-handlers" href="../index.html#mod-connection">connection.c</a>
+                </p>
+            </header>
+
+            <h2 id="one-answer">Eight names, one answer<a class="anchor" href="#one-answer" aria-label="Link to this section">#</a></h2>
+            <p><code>http_method_parse()</code> turns the first word of the request into a value of the <code>HttpMethod</code> enum. The value only changes the log line.</p>
+
+            <figure class="diagram" data-diagram>
+                <div class="diagram__bar">
+                    <p class="diagram__title">Figure 1 <span>· Every method takes the same path</span></p>
+                    <div class="diagram__tools" data-needs-script hidden>
+                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
+                    </div>
+                </div>
+                <div class="diagram__body" data-min style="--min: 600px">
+<pre class="mermaid">
+flowchart LR
+    mGet["GET"] & mPost["POST"] & mPut["PUT"] & mDelete["DELETE"] & mPatch["PATCH"] & mHead["HEAD"] & mOptions["OPTIONS"] --> parse["<b>http_method_parse()</b><br/><small>method.c</small>"]
+    mBrew["BREW"] -.-> parse
+    parse -->|"7 known names"| known["HTTP_METHOD_GET<br/>...<br/>HTTP_METHOD_OPTIONS"]
+    parse -.->|"anything else"| unknown["HTTP_METHOD_UNKNOWN"]
+    known & unknown --> log["<b>connection.c</b><br/><small>logs Request Method: ...</small>"]
+    log --> serve["<b>static_files_serve()</b><br/><small>the same call for every method</small>"]
+    class mBrew,unknown external
+    class parse,known http
+    class log,serve handlers
+    classDef external stroke-dasharray: 4 3
+    classDef http stroke-width: 1px
+    classDef handlers stroke-width: 1px
+</pre>
+                </div>
+                <figcaption><strong>The method never changes the answer.</strong> <code>BREW</code> is not an HTTP method: it shows what happens to a name the server doesn't know.</figcaption>
+            </figure>
+
+            <h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+            <p>The button sends each method below for this page, one after another. Watch the terminal where the server runs: every request logs <code>Request Method: POST</code> and so on, and <code>BREW</code> logs <code>Request Method: UNKNOWN</code>.</p>
+            <div class="table-wrap">
+                <table class="table table--stack">
+                    <caption><strong>Table 1.</strong> Each method, sent for this page.</caption>
+                    <thead>
+                        <tr><th scope="col">Method</th><th scope="col">What it means in HTTP</th><th scope="col">Server response</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr data-method="GET"><th scope="row" data-label="Method"><code>GET</code></th><td data-label="Meaning">Get a resource.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="POST"><th scope="row" data-label="Method"><code>POST</code></th><td data-label="Meaning">Send data for the server to process.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="PUT"><th scope="row" data-label="Method"><code>PUT</code></th><td data-label="Meaning">Store a resource at this path.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="DELETE"><th scope="row" data-label="Method"><code>DELETE</code></th><td data-label="Meaning">Delete the resource.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="PATCH"><th scope="row" data-label="Method"><code>PATCH</code></th><td data-label="Meaning">Change part of a resource.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="HEAD"><th scope="row" data-label="Method"><code>HEAD</code></th><td data-label="Meaning">Like <code>GET</code>, but only the headers.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="OPTIONS"><th scope="row" data-label="Method"><code>OPTIONS</code></th><td data-label="Meaning">Ask which methods are allowed.</td><td class="result" data-label="Response">—</td></tr>
+                        <tr data-method="BREW"><th scope="row" data-label="Method"><code>BREW</code></th><td data-label="Meaning">Not a real method. Logged as <code>UNKNOWN</code>.</td><td class="result" data-label="Response">—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <noscript><p class="callout">The button needs JavaScript.</p></noscript>
+            <div class="actions" data-needs-script hidden>
+                <button class="button button--primary" type="button" data-send-all>Send all eight methods</button>
+            </div>
+
+            <h2 id="why">Why they are all the same<a class="anchor" href="#why" aria-label="Link to this section">#</a></h2>
+            <p><code>connection_handle()</code> writes the method to the log, then calls <code>static_files_serve()</code>, whatever the method is. The body sent with <code>POST</code>, <code>PUT</code> and <code>PATCH</code> is never read.</p>
+            <p>For <code>HEAD</code>, the server sends the whole file anyway. HTTP says a <code>HEAD</code> response has no body, so your browser throws those bytes away, and the table shows 0.</p>
+            <p>A complete server would save the body of a <code>PUT</code>, delete a file on <code>DELETE</code>, and answer <code>OPTIONS</code> with an <code>Allow</code> header. This one only reads files.</p>
+
+            <nav class="pager" aria-label="Previous and next page">
+                <a href="request.html" rel="prev"><span class="pager__dir">Previous</span><span class="pager__title">← Request line</span></a>
+                <a class="pager__next" href="status.html" rel="next"><span class="pager__dir">Next</span><span class="pager__title">Status codes →</span></a>
+            </nav>
+        </main>
     </div>
+
+    <footer class="site-footer">
+        <div class="site-footer__inner">
+            <p>Every file of this site was sent by Nano Server C, one request at a time.</p>
+            <p>Diagrams drawn with <a href="../vendor/mermaid-LICENSE.txt">Mermaid 11.17.2</a> (MIT).</p>
+        </div>
+    </footer>
+
+    <script src="../vendor/mermaid.min.js"></script>
+    <script src="../assets/site.js"></script>
     <script>
         (() => {
             "use strict";
 
-            const NAMES = {
-                "content-type": "Content-Type",
-                "content-length": "Content-Length",
-                "connection": "Connection",
-                "server": "Server",
-                "server-token": "Server-Token",
-            };
-            const ORDER = Object.keys(NAMES);
-            const number = new Intl.NumberFormat("en");
+            const { summon, number } = window.Site;
 
-            for (const el of document.querySelectorAll("[data-needs-script]")) {
-                el.hidden = false;
-            }
-
-            // Send one request and read the whole response. Reading every byte
-            // keeps the server from logging a client that left halfway.
-            async function summon(path, options = {}) {
-                const started = performance.now();
-                const res = await fetch(path, { cache: "no-store", ...options });
-                const body = await res.arrayBuffer();
-                return { res, body, ms: performance.now() - started };
-            }
-
-            // The response head, rebuilt in the order the server writes it.
-            function head(res) {
-                const rank = (name) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
-                const names = [...res.headers.keys()].sort((a, b) => rank(a) - rank(b));
-                const lines = names.map((name) => `${NAMES[name] ?? name}: ${res.headers.get(name)}`);
-                return [`HTTP/1.1 ${res.status} ${res.statusText}`, ...lines].join("\n");
-            }
-
-            // Press the status code into the wax seal.
-            function stamp(seal, res) {
-                const reason = document.createElement("small");
-                reason.textContent = res.statusText;
-                seal.className = res.ok ? "seal" : "seal seal--error";
-                seal.replaceChildren(String(res.status), reason);
-            }
-
-            function noAnswer(seal, scroll) {
-                seal.className = "seal seal--waiting";
-                seal.textContent = "No response";
-                scroll.textContent = "No response. Is the server still running?";
-            }
-
-            const button = document.querySelector("[data-send-all]");
             const withBody = ["POST", "PUT", "PATCH"];
+            const button = document.querySelector("[data-send-all]");
 
             button.addEventListener("click", async () => {
                 button.disabled = true;
                 for (const row of document.querySelectorAll("[data-method]")) {
                     const method = row.dataset.method;
                     const cell = row.querySelector(".result");
+                    cell.className = "result";
                     cell.textContent = "…";
                     try {
                         const options = { method };
                         if (withBody.includes(method)) {
-                            options.body = "knight=Arthur";
+                            options.body = "field=value";
                         }
-                        // One at a time: the server handles one client at a time.
+                        // One at a time: the server handles one client at a time
                         const { res, body } = await summon(location.pathname, options);
-                        cell.className = "result " + (res.ok ? "ok" : "not-found");
+                        cell.className = `result ${res.ok ? "is-ok" : "is-err"}`;
                         cell.textContent = `${res.status} ${res.statusText} · ${number.format(body.byteLength)} bytes`;
                     } catch {
+                        cell.className = "result is-err";
                         cell.textContent = "No response";
                     }
                 }

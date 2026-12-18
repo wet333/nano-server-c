@@ -3,167 +3,185 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="The status line and the two status codes Nano Server C sends: 200 OK and 404 Not Found.">
-    <title>3. Status Codes · Nano Server C</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 1h12v6c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8z' fill='%239a1c14' stroke='%23b8860b'/%3E%3Cpath d='M8 3v10M4.5 7h7' stroke='%23f1e5c5' stroke-width='1.6'/%3E%3C/svg%3E">
+    <meta name="description" content="The two status codes Nano Server C sends, 200 and 404, and how it picks one.">
+    <title>Status codes · Nano Server C</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' font-weight='700' fill='%23fff' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="page">
-        <header class="banner">
-            <a href="../index.html" aria-label="Nano Server C: home">
-<pre class="art" aria-hidden="true">░█▀█░█▀█░█▀█░█▀█░░░█▀▀░█▀▀░█▀▄░█░█░█▀▀░█▀▄░░░█▀▀
-░█░█░█▀█░█░█░█░█░░░▀▀█░█▀▀░█▀▄░▀▄▀░█▀▀░█▀▄░░░█░░
-░▀░▀░▀░▀░▀░▀░▀▀▀░░░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░░▀▀▀</pre>
-            </a>
-            <p class="motto">~ A tiny web server written in C ~</p>
-        </header>
 
-        <div class="layout">
-            <nav class="map" aria-label="Map of the castle">
-                <p class="map__title">Map of the Castle</p>
+    <header class="topbar">
+        <div class="topbar__inner">
+            <a class="brand" href="../index.html"><span class="brand__mark" aria-hidden="true">N</span>Nano Server C</a>
+            <span class="version">v1.0</span>
+            <nav class="topnav" aria-label="Main">
                 <ul>
-                    <li><a href="../index.html">Home</a></li>
-                    <li><a href="request.html">1. Request line</a></li>
-                    <li><a href="methods.html">2. Methods</a></li>
-                    <li><a href="status.html" aria-current="page">3. Status codes</a></li>
-                    <li><a href="headers.html">4. Headers</a></li>
-                    <li><a href="mime.html">5. Content types</a></li>
-                    <li><a href="streaming.html">6. Streaming</a></li>
+                    <li><a href="../index.html#architecture">Architecture</a></li>
+                    <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                    <li><a href="request.html" aria-current="true">HTTP features</a></li>
                 </ul>
             </nav>
+        </div>
+    </header>
 
-            <main id="main">
-                <h1><span class="numeral">Chamber 3</span>Status Codes</h1>
-                <p class="lead">The first line of every response is the <em>status line</em>: the HTTP version, a three-digit status code and a short reason. It tells the client whether the request worked. This server only sends two status codes.</p>
-                <div class="seals">
-                    <figure>
-                        <p class="seal">200<small>OK</small></p>
-                        <figcaption>The file exists, and is sent.</figcaption>
-                    </figure>
-                    <figure>
-                        <p class="seal seal--error">404<small>Not Found</small></p>
-                        <figcaption>The file doesn't exist. A short JSON error is sent instead.</figcaption>
-                    </figure>
-                </div>
-
-                <h2>Try It</h2>
-                <noscript><p><em>The button on this page needs JavaScript. The links still work.</em></p></noscript>
-                <div class="controls" data-needs-script hidden>
-                    <button class="button" type="button" data-ask="../index.html">⚔ Request a file that exists</button>
-                    <button class="button" type="button" data-ask="../missing.html">⚔ Request a missing file</button>
-                </div>
-                <div class="verdict" aria-live="polite">
-                    <p class="seal seal--waiting" data-seal>Waiting</p>
-                    <pre class="scroll" data-scroll>Choose a file to request.</pre>
-                </div>
-                <p>You can also open <a href="../missing.html">the missing file</a> directly, and your browser will show the JSON error.</p>
-
-                <h2>Codes That Are Never Sent</h2>
-                <p>The <code>HttpStatus</code> list in the code defines five more codes, but the server never sends them:</p>
-                <div class="table-wrap">
-                    <table class="ledger">
-                        <thead>
-                            <tr><th scope="col">Code</th><th scope="col">Reason</th><th scope="col">When a complete server would send it</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr><th scope="row"><code>201</code></th><td>Created</td><td>After a <code>PUT</code> or <code>POST</code> created something.</td></tr>
-                            <tr><th scope="row"><code>400</code></th><td>Bad Request</td><td>When the request line doesn't make sense.</td></tr>
-                            <tr><th scope="row"><code>401</code></th><td>Unauthorized</td><td>When a password is required.</td></tr>
-                            <tr><th scope="row"><code>403</code></th><td>Forbidden</td><td>When the path points somewhere it shouldn't, like <code>../../etc/passwd</code>.</td></tr>
-                            <tr><th scope="row"><code>500</code></th><td>Internal Server Error</td><td>When the server itself fails.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p>The server already knows the reason for every code in this table, but no code path sends them yet.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/handlers/static_files.c</code>: <code>static_files_serve()</code> chooses <code>200</code> or <code>404</code>. The reasons come from <code>http_status_reason()</code> in <code>src/http/status.c</code>.</p>
-
-                <nav class="ring" aria-label="Previous and next chamber">
-                    <p class="ring__title">More Chambers</p>
+    <div class="layout">
+        <aside class="sidebar">
+            <details data-menu>
+                <summary>Menu</summary>
+                <nav aria-label="Documentation">
+                    <p class="sidebar__group">Overview</p>
                     <ul>
-                        <li><a href="methods.html" rel="prev">« 2. Methods</a></li>
-                        <li><a href="../index.html">Home</a></li>
-                        <li><a href="headers.html" rel="next">4. Headers »</a></li>
+                        <li><a href="../index.html#introduction">Introduction</a></li>
+                        <li><a href="../index.html#quick-start">Quick start</a></li>
+                        <li><a href="../index.html#system-context">System context</a></li>
+                        <li><a href="../index.html#architecture">Architecture</a></li>
+                        <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                        <li><a href="../index.html#process-lifecycle">Process lifecycle</a></li>
+                        <li><a href="../index.html#modules">Modules</a></li>
+                        <li><a href="../index.html#configuration">Configuration</a></li>
+                        <li><a href="../index.html#features">HTTP features</a></li>
+                        <li><a href="../index.html#limitations">Limitations</a></li>
+                    </ul>
+                    <p class="sidebar__group">HTTP features</p>
+                    <ul>
+                        <li><a href="request.html">Request line</a></li>
+                        <li><a href="methods.html">Methods</a></li>
+                        <li><a href="status.html" aria-current="page">Status codes</a></li>
+                        <li><a href="headers.html">Headers</a></li>
+                        <li><a href="mime.html">Content types</a></li>
+                        <li><a href="streaming.html">Streaming</a></li>
                     </ul>
                 </nav>
-            </main>
-        </div>
+            </details>
+        </aside>
 
-        <footer class="colophon">
-            <p class="sword" aria-hidden="true">o==[]::::::::::::::&gt; ⚜ &lt;::::::::::::::[]==o</p>
-            <ul class="badges">
-                <li><span class="badge badge--c" role="img" aria-label="Served by C">Served<br>by C</span></li>
-                <li><span class="badge badge--candle" role="img" aria-label="Best viewed by candlelight">Best viewed by candle</span></li>
-                <li><span class="badge badge--quill" role="img" aria-label="Made with a quill">Made with a quill</span></li>
-            </ul>
-            <p>Best viewed by candlelight at 800 × 600.</p>
-            <p>Every page, picture and stylesheet on this site was sent by Nano Server C, one request at a time.</p>
-        </footer>
+        <main id="main" class="doc">
+            <header class="page-head">
+                <p class="eyebrow">HTTP features · 3 of 6</p>
+                <h1>Status codes</h1>
+                <p class="lede">The server sends one of two status codes. If it can open the file, the answer is <code>200 OK</code>. If it can't, the answer is <code>404 Not Found</code>.</p>
+                <p class="involved"><span class="involved__label">Modules</span>
+                    <a class="tag tag--mono l-handlers" href="../index.html#mod-files">static_files.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-response">response.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-status">status.c</a>
+                </p>
+            </header>
+
+            <h2 id="decision">One decision<a class="anchor" href="#decision" aria-label="Link to this section">#</a></h2>
+            <p>There is no list of pages and no rule about which paths exist. <code>static_files_serve()</code> calls <code>fopen()</code>, and the result decides the status code.</p>
+
+            <figure class="diagram" data-diagram>
+                <div class="diagram__bar">
+                    <p class="diagram__title">Figure 1 <span>· How the status code is chosen</span></p>
+                    <div class="diagram__tools" data-needs-script hidden>
+                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
+                    </div>
+                </div>
+                <div class="diagram__body" data-min style="--min: 600px">
+<pre class="mermaid">
+flowchart LR
+    serve["<b>static_files_serve()</b><br/><small>path from the request line</small>"] --> open{"fopen(path)"}
+    open -->|"a FILE *"| okNode["<b>200 OK</b><br/><small>5 headers, then the file</small>"]
+    open -->|"NULL"| nfNode["<b>404 Not Found</b><br/><small>4 headers, then 32 bytes of JSON</small>"]
+    okNode & nfNode --> reason["<b>http_status_reason()</b><br/><small>200 becomes OK, 404 becomes Not Found</small>"]
+    class serve handlers
+    class okNode ok
+    class nfNode err
+    class reason http
+    classDef handlers stroke-width: 1px
+    classDef ok stroke-width: 1px
+    classDef err stroke-width: 1px
+    classDef http stroke-width: 1px
+</pre>
+                </div>
+                <figcaption><strong>The status code comes from <code>fopen()</code>.</strong> <code>status.c</code> only turns the number into the words of the status line.</figcaption>
+            </figure>
+
+            <div class="codes-grid">
+                <article class="code-card">
+                    <p class="code-card__num">200</p>
+                    <p class="code-card__reason">OK</p>
+                    <p><code>fopen()</code> opened the file. The body is the file, byte for byte, with 5 headers in front of it.</p>
+                </article>
+                <article class="code-card code-card--err">
+                    <p class="code-card__num">404</p>
+                    <p class="code-card__reason">Not Found</p>
+                    <p><code>fopen()</code> failed. The body is always the same 32 bytes of JSON: <code>{"Error 404": "File Not found."}</code></p>
+                </article>
+            </div>
+            <p>A 404 doesn't only mean that the file is missing. An empty path (<code>GET /</code>), a path too long for the buffer, and a file that the server isn't allowed to read all make <code>fopen()</code> fail, so they all give 404.</p>
+
+            <h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+            <noscript><p class="callout">The buttons need JavaScript. You can still open <a href="../index.html">index.html</a> or <a href="../missing.html">missing.html</a> directly.</p></noscript>
+            <div class="demo" data-view data-needs-script hidden>
+                <div class="demo__controls">
+                    <div class="actions">
+                        <button class="button button--primary" type="button" data-get="../index.html"><span class="method">GET</span> <span data-label>/index.html</span></button>
+                        <button class="button" type="button" data-get="../missing.html"><span class="method">GET</span> <span data-label>/missing.html</span></button>
+                    </div>
+                </div>
+                <div class="demo__status" aria-live="polite"><span class="pill" data-pill>Idle</span><span data-meta>Send a request to see its status line.</span></div>
+                <pre class="response" data-head>No response yet.</pre>
+            </div>
+
+            <h2 id="never-sent">Codes it knows but never sends<a class="anchor" href="#never-sent" aria-label="Link to this section">#</a></h2>
+            <p><code>status.c</code> has a reason phrase for seven codes. Only two of them are ever used. The other five show what a larger server would do.</p>
+            <div class="table-wrap">
+                <table class="table table--stack table--stack-lg">
+                    <caption><strong>Table 1.</strong> The codes in <code>status.c</code> that the server never sends.</caption>
+                    <thead>
+                        <tr><th scope="col">Code</th><th scope="col">Reason</th><th scope="col">When a larger server sends it</th><th scope="col">What this server does instead</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row" data-label="Code"><code>201</code></th><td data-label="Reason">Created</td><td data-label="Larger server">A <code>PUT</code> or <code>POST</code> saved a new file.</td><td data-label="This server">Never saves anything. Answers 200 with the file, or 404.</td></tr>
+                        <tr><th scope="row" data-label="Code"><code>400</code></th><td data-label="Reason">Bad Request</td><td data-label="Larger server">The request line doesn't follow the rules.</td><td data-label="This server">Takes what it can from the line. A line without a path gives 404.</td></tr>
+                        <tr><th scope="row" data-label="Code"><code>401</code></th><td data-label="Reason">Unauthorized</td><td data-label="Larger server">The page needs a login.</td><td data-label="This server">Has no logins. Every file can be read by everyone.</td></tr>
+                        <tr><th scope="row" data-label="Code"><code>403</code></th><td data-label="Reason">Forbidden</td><td data-label="Larger server">The path points outside the site folder.</td><td data-label="This server">Doesn't check paths. A file it can't open gives 404.</td></tr>
+                        <tr><th scope="row" data-label="Code"><code>500</code></th><td data-label="Reason">Internal Server Error</td><td data-label="Larger server">Something broke inside the server.</td><td data-label="This server">If a send fails, it logs the error and closes the connection.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <nav class="pager" aria-label="Previous and next page">
+                <a href="methods.html" rel="prev"><span class="pager__dir">Previous</span><span class="pager__title">← Methods</span></a>
+                <a class="pager__next" href="headers.html" rel="next"><span class="pager__dir">Next</span><span class="pager__title">Headers →</span></a>
+            </nav>
+        </main>
     </div>
+
+    <footer class="site-footer">
+        <div class="site-footer__inner">
+            <p>Every file of this site was sent by Nano Server C, one request at a time.</p>
+            <p>Diagrams drawn with <a href="../vendor/mermaid-LICENSE.txt">Mermaid 11.17.2</a> (MIT).</p>
+        </div>
+    </footer>
+
+    <script src="../vendor/mermaid.min.js"></script>
+    <script src="../assets/site.js"></script>
     <script>
         (() => {
             "use strict";
 
-            const NAMES = {
-                "content-type": "Content-Type",
-                "content-length": "Content-Length",
-                "connection": "Connection",
-                "server": "Server",
-                "server-token": "Server-Token",
-            };
-            const ORDER = Object.keys(NAMES);
-            const number = new Intl.NumberFormat("en");
+            const { make, summon, showResponse, number } = window.Site;
 
-            for (const el of document.querySelectorAll("[data-needs-script]")) {
-                el.hidden = false;
-            }
+            const view = document.querySelector("[data-view]");
 
-            // Send one request and read the whole response. Reading every byte
-            // keeps the server from logging a client that left halfway.
-            async function summon(path, options = {}) {
-                const started = performance.now();
-                const res = await fetch(path, { cache: "no-store", ...options });
-                const body = await res.arrayBuffer();
-                return { res, body, ms: performance.now() - started };
-            }
-
-            // The response head, rebuilt in the order the server writes it.
-            function head(res) {
-                const rank = (name) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
-                const names = [...res.headers.keys()].sort((a, b) => rank(a) - rank(b));
-                const lines = names.map((name) => `${NAMES[name] ?? name}: ${res.headers.get(name)}`);
-                return [`HTTP/1.1 ${res.status} ${res.statusText}`, ...lines].join("\n");
-            }
-
-            // Press the status code into the wax seal.
-            function stamp(seal, res) {
-                const reason = document.createElement("small");
-                reason.textContent = res.statusText;
-                seal.className = res.ok ? "seal" : "seal seal--error";
-                seal.replaceChildren(String(res.status), reason);
-            }
-
-            function noAnswer(seal, scroll) {
-                seal.className = "seal seal--waiting";
-                seal.textContent = "No response";
-                scroll.textContent = "No response. Is the server still running?";
-            }
-
-            const seal = document.querySelector("[data-seal]");
-            const scroll = document.querySelector("[data-scroll]");
-
-            for (const button of document.querySelectorAll("[data-ask]")) {
+            for (const button of view.querySelectorAll("[data-get]")) {
+                const path = new URL(button.dataset.get, location.href).pathname;
+                button.querySelector("[data-label]").textContent = path;
                 button.addEventListener("click", async () => {
                     try {
-                        const { res, body } = await summon(button.dataset.ask);
-                        stamp(seal, res);
-                        const text = res.ok
-                            ? `[${number.format(body.byteLength)} bytes of ${res.headers.get("content-type")}]`
-                            : new TextDecoder().decode(body);
-                        scroll.textContent = `${head(res)}\n\n${text}`;
+                        const { res, body, ms } = await summon(path);
+                        showResponse(view, {
+                            res,
+                            meta: `GET ${path} · ${ms.toFixed(1)} ms`,
+                            note: res.ok
+                                ? make("span", "h-note", `(${number.format(body.byteLength)} bytes of body)`)
+                                : new TextDecoder().decode(body),
+                        });
                     } catch {
-                        noAnswer(seal, scroll);
+                        showResponse(view, { res: null });
                     }
                 });
             }

@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nano-server",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd bin && exec ./server"],
+      "port": 8080,
+      "url": "http://localhost:8080"
+    }
+  ]
+}

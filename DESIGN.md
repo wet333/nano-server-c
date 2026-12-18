@@ -6,111 +6,143 @@
 ## 1. Brief
 
 - **Subject:** The demo site served by Nano Server C, a static file server written in C.
-- **Concept:** "Ye Olde Webbe Server": what a medieval castle's homepage would have looked like on the 1990s web, drawn with 1980s BBS-style ASCII art.
-- **Audience:** Developers who build the server, open `http://localhost:8080/index.html` and want to see what it does.
-- **Primary goal:** One simple page per HTTP feature the server implements, each with a button that sends a real request and shows the real answer.
-- **Voice:** Plain, modern English. The medieval theme is visual; the words stay easy to read.
-- **Originality level:** 4, Original.
+- **Concept:** "Reference docs". The site is the server's documentation, in the plain, modern style of good developer docs: a sidebar, one readable column, numbered figures and tables. Nothing is decoration; every graphic explains the code.
+- **Audience:** Developers who build the server, open `http://localhost:8080/index.html` and want to see how it is built and what it does.
+- **Primary goal:** Make the architecture easy to understand. Diagrams are drawn by a library (Mermaid) from text, in standard notations: a context diagram, a layered dependency graph, a sequence diagram and a flowchart. The six HTTP features each keep their own page, with a diagram of the code path and a demo that sends a real request.
+- **Voice:** Plain, modern English. Short sentences, exact facts.
+- **Originality level:** 2, Detailed. Conventional docs structure, made good by type, spacing and clear diagrams. The user asked for something "more serious and modern" after rejecting two original (level 4) directions.
 
 ## 2. Hard constraints from the server
 
 | Constraint | Consequence |
 | --- | --- |
-| Only `.html`, `.htm`, `.css`, `.json` and `.png` get a real `Content-Type`. Everything else is `text/plain`. | No `.js`, `.gif`, `.svg`, font or `.ico` files. Scripts are inline, the favicon is a `data:` URI, textures are PNG. |
-| `GET /` returns 404, and query strings become part of the file name. | Link to `index.html` explicitly. No `?v=` cache busting. |
-| Paths resolve against the folder where the server was started. | Every link is **relative**, so the site works from `bin/` and from the project root. |
-| One client at a time, one request per connection. | Few requests per page: one stylesheet, two small textures. Demos send requests one after another. |
-| A client that leaves mid-transfer makes the server log `Broken pipe`. | Scripts read every response body completely and never cancel a fetch. |
-| Every byte should come from the C server. | No CDNs, no web fonts, no frameworks, no build step. |
+| Only `.html`, `.htm`, `.css`, `.json` and `.png` get a real `Content-Type`. Everything else is `text/plain`, and no `nosniff` header is sent. | Classic `<script src>` files still run, so `assets/site.js` and `vendor/mermaid.min.js` work. ES modules don't (browsers check their type), so Mermaid add-ons that ship only as modules, such as the ELK layout, can't be used. No `.svg`, web font or `.ico` files: the favicon is an SVG `data:` URI and fonts are local. |
+| `GET /` returns 404, and query strings become part of the file name. | Link to `index.html` explicitly. No `?v=` cache busting: a reload with the cache off is the way to see a new file. |
+| Paths resolve against the folder where the server was started. | Every link is **relative**, so the site works from `bin/` and from the project root (`/bin/index.html`). Scripts build request paths with `new URL(…, location.href)`. |
+| One client at a time, one request per connection. | Each page loads 4 files: the HTML, `styles.css`, `vendor/mermaid.min.js` (3.6 MB) and `assets/site.js`. Demos send requests one after another, never in parallel. |
+| A client that leaves mid-transfer makes the server log an error. | Scripts read every response body completely and never cancel a fetch. |
+| Every byte should come from the C server. | No CDNs. Mermaid is vendored, pinned to 11.17.2, with its MIT license in `bin/vendor/`. No framework and no build step. |
 
-Tokens are CSS custom properties in `bin/styles.css`. Components are plain CSS classes.
+Tokens are CSS custom properties in `bin/styles.css`. Components are plain CSS classes (BEM-like: `.block__part--variant`).
 
 ## 3. Color tokens
 
-One light scheme only: 1990s pages had no dark mode, and parchment is the point.
+Light and dark schemes, from `prefers-color-scheme`. Neutral zinc grays and one blue accent.
 
-| Token | Hex | Role |
-| --- | --- | --- |
-| `--parchment` | `#f1e5c5` | Page background, under `images/parchment.png` |
-| `--vellum` | `#e6d5a8` | Scrolls, table heads, the map, boxes |
-| `--ink` | `#2a1b0e` | Body text |
-| `--faded` | `#5c4529` | Secondary text, motto, ASCII castle |
-| `--rubric` | `#9a1c14` | Headings: the red ink of medieval manuscripts |
-| `--lapis` | `#1c3f94` | Links (1990s blue) |
-| `--lapis-visited` | `#5b2a6e` | Visited links (1990s purple) |
-| `--verdant` | `#1d5e26` | 2xx results in tables |
-| `--gold` | `#b8860b` | Illuminated initials, frames, ornaments. Never text. |
-| `--stone`, `--stone-light` | `#8c8473`, `#d9d0b8` | Bevelled frames and buttons |
-| `--wax`, `--wax-black`, `--wax-text` | `#8e1515`, `#2b2b2b`, `#f6e7c1` | Wax seals for 2xx and 4xx |
-| `--night`, `--led` | `#1c1209`, `#f0c040` | Marquee, hit counter |
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--bg` | `#ffffff` | `#09090b` | Page background, diagram nodes |
+| `--bg-subtle` | `#fafafa` | `#0f0f12` | Figure bars, table heads, demo controls, diagram groups |
+| `--bg-muted` | `#f4f4f5` | `#18181b` | Inline code, hover, sequence actors |
+| `--border`, `--border-strong` | `#e4e4e7`, `#d4d4d8` | `#27272a`, `#3f3f46` | Hairlines, inputs, diagram group frames |
+| `--fg` | `#18181b` | `#fafafa` | Text |
+| `--fg-muted` | `#52525b` | `#a1a1aa` | Secondary text, captions |
+| `--fg-subtle` | `#71717a` | `#8f8f99` | Labels, diagram lines |
+| `--accent`, `--accent-fg` | `#2563eb`, `#1d4ed8` | `#3b82f6`, `#60a5fa` | Focus, selection, "calls" lines; `-fg` for links and accent text |
+| `--accent-subtle`, `--accent-border` | `#eff6ff`, `#bfdbfe` | `#0d1b33`, `#1e3a8a` | Active nav item, notes in sequence diagrams |
+| `--accent-solid` | `#2563eb` | same | Primary button fill (white text, 5.2:1) |
+| `--ok`, `--ok-subtle` | `#15803d`, `#f0fdf4` | `#4ade80`, `#06200f` | 2xx results, the 200 node |
+| `--err`, `--err-subtle` | `#b91c1c`, `#fef2f2` | `#f87171`, `#2a0c0c` | 4xx results, the 404 node, terminal errors |
+| `--l-program` | `#52525b` | `#a1a1aa` | Layer 4, Program |
+| `--l-handlers` | `#1d4ed8` | `#60a5fa` | Layer 3, Handlers |
+| `--l-http` | `#0f766e` | `#2dd4bf` | Layer 2, HTTP |
+| `--l-network` | `#6d28d9` | `#a78bfa` | Layer 1, Network |
+| `--term-bg`, `--term-fg` | `#18181b`, `#e4e4e7` | `#000000`, same | The server terminal, dark in both schemes |
 
-Body background: `--wall` under `images/stone.png`. Contrast: every text color is at least 4.9:1 on `--parchment` and `--vellum`, including the darkest spots of the parchment texture. The lowest is `--verdant` on the darkest vellum (4.95:1).
+Each layer color has a `-subtle` partner. The classes `.l-program`, `.l-handlers`, `.l-http` and `.l-network` set `--layer` and `--layer-subtle`, so tags and legends take a layer's colors.
+
+**The rule:** layer colors mark where code lives, and only that. They are the same in tags, tables, legends and diagram nodes, so a reader learns them once.
+
+Contrast (WCAG AA, 4.5:1): every text pair passes in both schemes. The lowest are `--fg-subtle` on `--bg-subtle` (4.6:1, light) and `--ok` on `--ok-subtle` (4.8:1, light).
 
 ## 4. Typography
 
 | Role | Family | Usage |
 | --- | --- | --- |
-| Display | `--font-blackletter`: "Old English Text MT", other blackletter fonts, then Times | `h1`, `h2`, map and ring titles, illuminated initials |
-| Body | `--font-serif`: Times New Roman, Liberation Serif, DejaVu Serif | All running text, the 1990s browser default |
-| Code | `--font-mono`: Courier New, Liberation Mono | Scrolls, inline code, marquee, counter |
-| Art | `--font-art`: DejaVu Sans Mono, Consolas, Courier New | The block-character banner and the castle: these glyphs must line up |
+| Sans | `--font-sans`: Inter, then system-ui, Segoe UI, Roboto | Headings (weight 650, tracking −0.015em to −0.025em) and running text (16px, line height 1.7) |
+| Mono | `--font-mono`: JetBrains Mono, then ui-monospace, SF Mono, Cascadia Code, DejaVu Sans Mono | Code, file names, functions, the terminal, the response viewer |
 
-The blackletter stack works like a 1996 `<font face>`: it shows where the font is installed (Windows has Old English Text MT) and falls back to Times elsewhere. The layout must look right with Times.
+Both are local fonts (installed on the target machine) with long fallbacks, because a web font would be sent as `text/plain`. Diagrams use the sans stack too.
 
-Scale: `--step--1` 0.9375rem, `--step-0` 1.125rem (body), `--step-1` 1.375rem, `--step-2` up to 2rem, `--step-3` up to 3.2rem. ASCII art scales with `min(…, Nvw)` so it never overflows.
+Scale: `--text-xs` 0.75rem, `--text-sm` 0.875rem, `--text-base` 1rem, `--text-lg` 1.125rem (ledes, `h3`), `--text-xl` 1.375rem (stats), `--text-2xl` up to 1.875rem (`h2`), `--text-3xl` up to 2.75rem (`h1`).
 
 ## 5. Spacing and layout
 
-- Spacing scale: `--space-1` to `--space-6` (0.25rem to 2.25rem).
-- Frame: `.page`, max `54rem` (an 800 × 600 screen), parchment inside an `8px ridge` stone border.
-- At 46rem and above: a `12rem` map on the left, content on the right. Below that, the map sits on top in two columns.
-- 1990s borders everywhere: `ridge` for frames, `inset`/`outset` for table cells and buttons, `double` gold for illumination. No rounded cards, except scrolls and seals.
-- Touch targets: `--tap` (44px) for map links, ring links, buttons and inputs.
+- Spacing: `--space-1` to `--space-8` (0.25rem to 4rem). Radius `--radius` 10px, `--radius-sm` 6px.
+- Sticky `.topbar` (3.5rem): brand, version, three links.
+- `.layout`: from 64rem up, a sticky 15rem `.sidebar` and the `.doc` column. Below 64rem the sidebar is a `<details data-menu>` "Menu" above the content; `site.js` opens it on wide screens and hides its summary.
+- `.doc` is up to `--content-w` (64rem) wide, for figures, tables and demos. Paragraphs, lists and callouts stop at `--prose-w` (44rem, about 75 characters).
+- `h2` sections have a top rule. A `#` anchor link appears on hover.
+- Mobile first. Tables with more than two columns use `.table--stack`: below 48rem each row becomes a card, and each cell shows its `data-label`.
+- Touch targets: `--tap` (44px) for the menu; buttons are at least 36px tall.
 
 ## 6. Signature element
 
-**What:** HTTP messages written on **scrolls** (`.scroll`, vellum with wooden ends) and the status code pressed into a **wax seal** (`.seal`: red for 2xx, black for 4xx).
+**What:** Figure 2 on the home page, the module dependency graph. Four layer groups stacked top to bottom (Program, Handlers, HTTP, Network), each `.c` file a box in its layer color with a one-line job, and an arrow for every "calls a function of". Hover or select a module: its outgoing calls turn blue, its callers' lines turn dashed and dark, every other module fades, and a panel under the figure shows its path, job, functions, calls and callers (each a button that selects that module).
 
-**Why:** The site exists to show HTTP answers. A sealed scroll is the medieval version of a response: a verdict on the outside, the message inside.
+**Why:** The user found the hand-drawn diagram ugly and hard to understand, and asked for a library. A layered graph in a standard notation reads at a glance; the highlight answers "what does this file touch?" without redrawing.
 
-**Where:** Every chamber's demo (`.verdict` = seal + scroll), and the two seals at the top of Chamber III.
+**How it works:**
 
-Supporting details, from the two eras: the block-character banner, the ASCII castle and the ASCII sword dividers (1980s BBS); the marquee, hit counter, "under construction" box, 88 × 31 badges and webring-style "More Chambers" box (1990s). Don't add more motifs.
+- Mermaid draws the graph from the text in the page (`flowchart TB` with one `subgraph` per layer). Three invisible links (`~~~`) keep the layers stacked in order.
+- `site.js` fires `diagram:render` on the figure with the SVG. The page script finds nodes by id (`…-flowchart-<module>-N`) and edges by id (`…-L_<from>_<to>_N`), and adds classes. Highlighted lines get copies of the arrow marker in their color.
+- The module data comes from Table 1 (`tr[data-module]`), so there is one source for each module's job and functions.
+- Without JavaScript, the figure shows the Mermaid source text.
 
-## 7. Motion
+## 7. Diagrams
 
-Only the marquee moves, and only under `prefers-reduced-motion: no-preference`. It pauses on hover. With reduced motion it is a static paragraph.
+Every diagram is a `figure.diagram[data-diagram]` with a bar (title, **Expand**, **Source**), a `.diagram__body` holding `<pre class="mermaid">`, and a `figcaption`. Write the source as plain text in the `<pre>`; `site.js` decodes its HTML so labels can use `<br/>`, `<b>` and `<small>`.
+
+- **Theme:** Mermaid's `base` theme, filled from the CSS tokens at render time (`themeVariables()` in `site.js`). The diagrams are drawn again when the color scheme changes.
+- **Layer colors:** give nodes the classes `program`, `handlers`, `http` or `network` (`class a,b http` plus a minimal `classDef`). CSS colors them with `!important`, because Mermaid scopes its own styles to the SVG id. `ok`, `err` and `external` (dashed) work the same way.
+- **Size:** a diagram scales down to the column. Keep it under about 1,000px wide so its text stays readable at desktop widths; `data-min` with `--min` sets the width under which it scrolls sideways on phones instead of shrinking. **Expand** opens it at full size in a `<dialog>`.
+- **Sequence diagrams:** actor width 100, margin 16, 13px text. Only messages between neighboring participants widen the gaps, so keep those labels short, and use notes over two participants for longer text.
+- Avoid Mermaid keywords as node ids (`end`, `class`, `style`, `default` and similar).
+
+| Page | Figures |
+| --- | --- |
+| `index.html` | 1 System context (`flowchart LR`), 2 Module dependencies (interactive), 3 One request from connect to close (`sequenceDiagram`), 4 From start to shutdown (`flowchart TB`) |
+| `pages/request.html` | Request text → method and path → file |
+| `pages/methods.html` | Eight method names → `http_method_parse()` → the same `static_files_serve()` |
+| `pages/status.html` | `fopen()` decides 200 or 404 |
+| `pages/headers.html` | The calls that build and send a 200 head |
+| `pages/mime.html` | Extension → `Content-Type` |
+| `pages/streaming.html` | The 4 KB loop (sequence); a client that leaves early (sequence) |
 
 ## 8. Pages and components
 
-| Page | Feature | Demo |
-| --- | --- | --- |
-| `index.html`, Home | Overview | Hit counter (this browser only, `localStorage`) |
-| `pages/request.html`, 1. Request line | Request line, path → file | Free-text path field and presets |
-| `pages/methods.html`, 2. Methods | HTTP methods | Sends all 7 methods plus `BREW` |
-| `pages/status.html`, 3. Status codes | Status codes 200 and 404 | Asks for an existing and a missing file |
-| `pages/headers.html`, 4. Headers | Response headers, `Connection: close` | Fetches the page and prints its head |
-| `pages/mime.html`, 5. Content types | `Content-Type` by extension | Fetches five files of different types |
-| `pages/streaming.html`, 6. Streaming | `Content-Length`, 4 KB streaming | Fetches the 2 MB PNG and counts pieces |
+| Page | Demo |
+| --- | --- |
+| `index.html` | "Trace a real request": `GET /index.html` or `/missing.html`, with the server's log lines and the real response head |
+| `pages/request.html` | Path field and presets, response viewer |
+| `pages/methods.html` | Sends all eight methods one after another |
+| `pages/status.html` | `index.html` and `missing.html` |
+| `pages/headers.html` | Head of this page and of a 404 |
+| `pages/mime.html` | Requests six files and shows each `Content-Type` |
+| `pages/streaming.html` | Streams the 2 MB PNG into a 503-square meter, then shows it |
 
-Every page shares the same frame: `.banner`, `.map` (with `aria-current`), `.ring`, `.colophon`. Copy it exactly from an existing page. Each chamber ends with a `.forge` box naming the C functions behind the feature.
+The six feature pages share one shell: top bar, sidebar (the current page marked `aria-current="page"`), footer and scripts. To add one, copy an existing page and change its `<main>`, then add it to the sidebar of every page and to the cards on `index.html`.
 
 | Class | What it is |
 | --- | --- |
-| `.art`, `.art--castle`, `.sword` | ASCII art, always `aria-hidden` |
-| `.lead` | First paragraph; `::first-letter` is the illuminated initial |
-| `.scroll`, `.scroll--fixed`, `.scroll__caption` | HTTP messages and code; `--fixed` for column-aligned diagrams |
-| `.verdict`, `.seal`, `.seal--error`, `.seal--waiting` | Demo result: seal plus scroll |
-| `.button`, `.controls`, `.field` | Bevelled 1996 buttons and inset inputs |
-| `.ledger`, `.table-wrap` | `<table border>` style tables, scrollable on phones |
-| `.marquee`, `.construction`, `.counter`, `.badges`, `.ring` | 1990s homepage furniture |
-| `.marginalia`, `.portrait`, `.forge` | Side notes, framed picture, "Forged in" code reference |
+| `.topbar`, `.brand`, `.version`, `.topnav` | Top bar |
+| `.layout`, `.sidebar`, `.sidebar__group`, `.doc` | Page frame |
+| `.page-head`, `.eyebrow`, `.lede`, `.meta`, `.involved` | Page heading and the modules a page is about |
+| `.stats` | Key numbers |
+| `.diagram`, `.diagram__bar/__body/__source/__error`, `.legend`, `.inspector`, `.lightbox` | Figures |
+| `.steps`, `.code`, `.terminal`, `.callout` | Content blocks |
+| `.table`, `.table--stack`, `.result.is-ok/.is-err`, `.num`, `.nowrap` | Tables |
+| `.tag`, `.tag--mono`, `.pill--ok/--err`, `.chip-link` | Small labels |
+| `.button`, `.button--primary/--ghost/--sm`, `.actions` | Buttons |
+| `.demo`, `.demo__controls/__status/__output`, `.response`, `.field` | Try-it panels |
+| `.anatomy`, `.message`, `.crlf`, `.codes-grid`, `.code-card`, `.meter`, `.payload` | Feature-page blocks |
+| `.cards`, `.card`, `.pager` | Navigation blocks |
 
-Demo scripts share the same helpers (`summon`, `head`, `stamp`): read the whole body, rebuild the head in the server's header order, press the seal. Elements that need JavaScript start `hidden` with `data-needs-script`, and a `<noscript>` note explains why.
+`assets/site.js` exposes `window.Site`: `summon()` reads the whole body, `showResponse()` fills a demo panel, `headLines()` rebuilds the head in the server's header order, `serverLog()` gives the log lines for a request. Elements that need JavaScript start `hidden` with `data-needs-script`, and a `<noscript>` note says what to do instead.
 
 ## 9. Copy voice
 
-Plain, modern English everywhere: page titles name the feature ("Status Codes", not a themed name). Technical facts stay exact: real header names, real byte counts, real function names in `<code>`. Buttons start with ⚔ and say what they do. No exclamation marks, except the one in the home page greeting.
+Plain English. Name the feature, not a theme ("Status codes"). Facts stay exact: real header names, real byte counts, real function and file names in `<code>`. Buttons say what they do. Figures and tables are numbered per page and captioned with a bold first sentence. No exclamation marks.
 
 ## 10. Decision log
 
@@ -118,13 +150,33 @@ Plain, modern English everywhere: page titles name the feature ("Status Codes", 
 | --- | --- | --- |
 | 2026-10-08 | First redesign: "the page is the response", level 4. | Replaced a generic beige retro template with a design built from HTTP message anatomy. |
 | 2026-10-08 | Probe tour, `bin/samples/`, relative links. | Visitors can test each MIME type and the 404 from the page itself. |
-| 2026-10-08 | **Redesign** to "Ye Olde Webbe Server". The previous direction is archived below. | The user wanted an old-school 1980s–1990s web style with a medieval theme, and one simple page per HTTP feature instead of a single long page. |
-| 2026-10-08 | ASCII art from `toilet -f pagga` for the banner, hand-drawn castle and swords. | No blackletter font is installed on the target system, and web fonts would be served as `text/plain`. Block-character art is authentic to 1980s BBSes and needs no font. |
-| 2026-10-08 | Generated `images/parchment.png` and `images/stone.png` (seamless tiles). | Tiled backgrounds are the 1990s look, and PNG is the only image type the server labels correctly. |
-| 2026-10-08 | Switched all copy to plain English, renamed the chambers after their feature, and removed the tutorial page. | The mock-archaic English was hard to read, and the C library tutorial had nothing to do with HTTP. |
+| 2026-10-08 | **Redesign** to "Ye Olde Webbe Server". | The user wanted an old-school 1980s–1990s web style with a medieval theme, and one simple page per HTTP feature. |
+| 2026-12-17 | Added Chamber 7, Architecture. | The user asked for a simple page that explains how the server is built. |
+| 2026-12-17 | **Redesign** to "Datasheet", level 4. The medieval direction is archived below. Architecture moves to the home page as an interactive block diagram; Chamber 7 is removed; the six feature pages are rebuilt as 6.1–6.6 with a minimap of the layers. | The user found the medieval site hard to read and asked for something modern that explains the architecture graphically. They chose: original (level 4), English copy, architecture on the home page. |
+| 2026-12-17 | Orange is reserved for the request; four muted layer colors mark where code lives. | One meaning per color keeps the diagram readable: you can always find the request. |
+| 2026-12-17 | Removed `images/parchment.png` and `images/stone.png`; added `samples/chip.png` (64 × 64, 217 bytes) for the PNG row in 6.5. | The textures belonged to the old theme. The content-type demo still needs a small PNG. |
+| 2026-12-17 | **Redesign** to "Reference docs", level 2. The Datasheet direction is archived below. | The user found the Datasheet site unappealing and its hand-drawn diagram ugly and hard to understand, and asked for something more serious and modern, with a library to draw the architecture. |
+| 2026-12-17 | Diagrams are drawn by Mermaid 11.17.2, vendored in `bin/vendor/` (the IIFE build, MIT). | Diagrams as text, in standard notations, already used in `Docs.md`. 11.x rather than 13.0.0, which came out the day before with a rewritten API. A classic script runs even though the server sends it as `text/plain`. |
+| 2026-12-17 | One shared `assets/site.js`; the six feature pages share one shell. | One copy of the helpers and of the diagram setup instead of seven. |
+| 2026-12-17 | Figures may be wider (64rem) than prose (44rem), and every figure has Expand. | Diagrams stay close to full size on desktop while lines of text stay short. Phones scroll a diagram sideways or open it full size. |
+| 2026-12-17 | Motion is limited to 0.15 s fades when a module is highlighted, and the 4 s "Replay slowly" on the streaming page. Both respect reduced motion. | Docs should be calm; movement only where it shows something. |
 
 <details>
-<summary>Previous direction: "The page is the response" (archived)</summary>
+<summary>Previous direction: "Datasheet" (archived 2026-12-17)</summary>
+
+The server documented as electronic part NSC-8080: white paper with a dot grid behind figures, Fira Sans Condensed headings, mono uppercase labels, numbered sections 1–7 and feature pages 6.1–6.6. Orange `#ff4f00` meant "the request is here"; four muted layer colors marked where code lives. Signature: a hand-built SVG block diagram on the home page, with an orange packet that traveled the call path step by step and a timing rail under it; feature pages had a minimap of the layers. Rejected as ugly and hard to understand.
+
+</details>
+
+<details>
+<summary>Previous direction: "Ye Olde Webbe Server" (archived 2026-12-17)</summary>
+
+A medieval castle's homepage on the 1990s web, with 1980s BBS-style ASCII art. One light scheme on tiled parchment (`#f1e5c5`) and stone textures; blackletter headings falling back to Times; Courier for code. Rubric red `#9a1c14` headings, 1990s blue `#1c3f94` links, gold `#b8860b` ornaments. Signature: HTTP messages written on scrolls, with the status code pressed into a wax seal (red for 2xx, black for 4xx). Furniture: ASCII banner and castle, marquee, hit counter, "under construction" box, 88 × 31 badges, a webring of "chambers". Pages were "Chambers" 1–7, in plain English.
+
+</details>
+
+<details>
+<summary>Older direction: "The page is the response" (archived 2026-10-08)</summary>
 
 Cool gray paper with the T568B Ethernet pair colors, system monospace for protocol and labels, system sans for prose, light and dark schemes. Signature: each page opened with the anatomy of the HTTP response that delivered it (request line, giant status line, headers with `\r\n`, a double rule for the empty line). Tokens:
 

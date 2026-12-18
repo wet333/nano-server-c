@@ -3,151 +3,175 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="How Nano Server C chooses the Content-Type of a file from its extension.">
-    <title>5. Content Types · Nano Server C</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 1h12v6c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8z' fill='%239a1c14' stroke='%23b8860b'/%3E%3Cpath d='M8 3v10M4.5 7h7' stroke='%23f1e5c5' stroke-width='1.6'/%3E%3C/svg%3E">
+    <meta name="description" content="How Nano Server C picks the Content-Type header from the file extension.">
+    <title>Content types · Nano Server C</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' font-weight='700' fill='%23fff' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="page">
-        <header class="banner">
-            <a href="../index.html" aria-label="Nano Server C: home">
-<pre class="art" aria-hidden="true">░█▀█░█▀█░█▀█░█▀█░░░█▀▀░█▀▀░█▀▄░█░█░█▀▀░█▀▄░░░█▀▀
-░█░█░█▀█░█░█░█░█░░░▀▀█░█▀▀░█▀▄░▀▄▀░█▀▀░█▀▄░░░█░░
-░▀░▀░▀░▀░▀░▀░▀▀▀░░░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░░▀▀▀</pre>
-            </a>
-            <p class="motto">~ A tiny web server written in C ~</p>
-        </header>
 
-        <div class="layout">
-            <nav class="map" aria-label="Map of the castle">
-                <p class="map__title">Map of the Castle</p>
+    <header class="topbar">
+        <div class="topbar__inner">
+            <a class="brand" href="../index.html"><span class="brand__mark" aria-hidden="true">N</span>Nano Server C</a>
+            <span class="version">v1.0</span>
+            <nav class="topnav" aria-label="Main">
                 <ul>
-                    <li><a href="../index.html">Home</a></li>
-                    <li><a href="request.html">1. Request line</a></li>
-                    <li><a href="methods.html">2. Methods</a></li>
-                    <li><a href="status.html">3. Status codes</a></li>
-                    <li><a href="headers.html">4. Headers</a></li>
-                    <li><a href="mime.html" aria-current="page">5. Content types</a></li>
-                    <li><a href="streaming.html">6. Streaming</a></li>
+                    <li><a href="../index.html#architecture">Architecture</a></li>
+                    <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                    <li><a href="request.html" aria-current="true">HTTP features</a></li>
                 </ul>
             </nav>
+        </div>
+    </header>
 
-            <main id="main">
-                <h1><span class="numeral">Chamber 5</span>Content Types</h1>
-                <p class="lead">A browser can't tell a web page from a picture just by looking at the bytes. So the server labels every response with a <code>Content-Type</code> header. It decides the label from one thing only: the text after the last dot in the file name.</p>
-                <div class="table-wrap">
-                    <table class="ledger">
-                        <caption>Five files, and the Content-Type the server sent for each</caption>
-                        <thead>
-                            <tr><th scope="col">File</th><th scope="col">Extension</th><th scope="col">Content-Type received</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr data-file="../index.html"><td><a href="../index.html">/index.html</a></td><td><code>.html</code> or <code>.htm</code></td><td class="result">—</td></tr>
-                            <tr data-file="../styles.css"><td><a href="../styles.css">/styles.css</a></td><td><code>.css</code></td><td class="result">—</td></tr>
-                            <tr data-file="../samples/info.json"><td><a href="../samples/info.json">/samples/info.json</a></td><td><code>.json</code></td><td class="result">—</td></tr>
-                            <tr data-file="../images/parchment.png"><td><a href="../images/parchment.png">/images/parchment.png</a></td><td><code>.png</code></td><td class="result">—</td></tr>
-                            <tr data-file="../samples/notes.txt"><td><a href="../samples/notes.txt">/samples/notes.txt</a></td><td>Anything else, like <code>.txt</code></td><td class="result">—</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <noscript><p><em>The button on this page needs JavaScript. The links still work.</em></p></noscript>
-                <div class="controls" data-needs-script hidden>
-                    <button class="button" type="button" data-inspect>⚔ Request all five files</button>
-                </div>
-
-                <h2>Every Other File</h2>
-                <p>Any other extension, or no extension at all, gets <code>text/plain; charset=UTF-8</code>. That includes <code>.js</code>, <code>.svg</code> and <code>.gif</code> files. In 1996 every homepage had animated GIFs; this server would label them as plain text, so the background images of this castle are PNG files instead.</p>
-                <p>The check is case-sensitive: <code>PHOTO.PNG</code> would be labelled as plain text too.</p>
-                <p class="forge"><strong>In the code</strong> <code>src/http/mime.c</code>: <code>mime_type_from_path()</code> reads the extension, and <code>mime_type_string()</code> turns it into the header value.</p>
-
-                <nav class="ring" aria-label="Previous and next chamber">
-                    <p class="ring__title">More Chambers</p>
+    <div class="layout">
+        <aside class="sidebar">
+            <details data-menu>
+                <summary>Menu</summary>
+                <nav aria-label="Documentation">
+                    <p class="sidebar__group">Overview</p>
                     <ul>
-                        <li><a href="headers.html" rel="prev">« 4. Headers</a></li>
-                        <li><a href="../index.html">Home</a></li>
-                        <li><a href="streaming.html" rel="next">6. Streaming »</a></li>
+                        <li><a href="../index.html#introduction">Introduction</a></li>
+                        <li><a href="../index.html#quick-start">Quick start</a></li>
+                        <li><a href="../index.html#system-context">System context</a></li>
+                        <li><a href="../index.html#architecture">Architecture</a></li>
+                        <li><a href="../index.html#request-lifecycle">Request lifecycle</a></li>
+                        <li><a href="../index.html#process-lifecycle">Process lifecycle</a></li>
+                        <li><a href="../index.html#modules">Modules</a></li>
+                        <li><a href="../index.html#configuration">Configuration</a></li>
+                        <li><a href="../index.html#features">HTTP features</a></li>
+                        <li><a href="../index.html#limitations">Limitations</a></li>
+                    </ul>
+                    <p class="sidebar__group">HTTP features</p>
+                    <ul>
+                        <li><a href="request.html">Request line</a></li>
+                        <li><a href="methods.html">Methods</a></li>
+                        <li><a href="status.html">Status codes</a></li>
+                        <li><a href="headers.html">Headers</a></li>
+                        <li><a href="mime.html" aria-current="page">Content types</a></li>
+                        <li><a href="streaming.html">Streaming</a></li>
                     </ul>
                 </nav>
-            </main>
-        </div>
+            </details>
+        </aside>
 
-        <footer class="colophon">
-            <p class="sword" aria-hidden="true">o==[]::::::::::::::&gt; ⚜ &lt;::::::::::::::[]==o</p>
-            <ul class="badges">
-                <li><span class="badge badge--c" role="img" aria-label="Served by C">Served<br>by C</span></li>
-                <li><span class="badge badge--candle" role="img" aria-label="Best viewed by candlelight">Best viewed by candle</span></li>
-                <li><span class="badge badge--quill" role="img" aria-label="Made with a quill">Made with a quill</span></li>
+        <main id="main" class="doc">
+            <header class="page-head">
+                <p class="eyebrow">HTTP features · 5 of 6</p>
+                <h1>Content types</h1>
+                <p class="lede">The <code>Content-Type</code> header tells the browser what the body is. The server picks it from the text after the last dot of the path, and never looks inside the file.</p>
+                <p class="involved"><span class="involved__label">Modules</span>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-mime">mime.c</a>
+                    <a class="tag tag--mono l-handlers" href="../index.html#mod-files">static_files.c</a>
+                    <a class="tag tag--mono l-http" href="../index.html#mod-response">response.c</a>
+                </p>
+            </header>
+
+            <h2 id="lookup">The lookup<a class="anchor" href="#lookup" aria-label="Link to this section">#</a></h2>
+            <p><code>mime_type_from_path()</code> finds the last dot with <code>strrchr()</code> and compares the rest with five known extensions. <code>mime_type_string()</code> gives the header value.</p>
+
+            <figure class="diagram" data-diagram>
+                <div class="diagram__bar">
+                    <p class="diagram__title">Figure 1 <span>· From a file name to a Content-Type</span></p>
+                    <div class="diagram__tools" data-needs-script hidden>
+                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
+                    </div>
+                </div>
+                <div class="diagram__body" data-min style="--min: 600px">
+<pre class="mermaid">
+flowchart LR
+    path["<b>path</b><br/><small>samples/info.json</small>"] -->|"strrchr(path, '.')"| ext["<b>extension</b><br/><small>.json</small>"]
+    ext --> cmp{"strcmp()<br/>with each<br/>known one"}
+    cmp -->|".html .htm"| html["text/html; charset=UTF-8"]
+    cmp -->|".css"| css["text/css; charset=UTF-8"]
+    cmp -->|".json"| json["application/json"]
+    cmp -->|".png"| png["image/png"]
+    cmp -.->|"anything else"| plain["text/plain; charset=UTF-8"]
+    class ext,cmp,html,css,json,png http
+    class plain external
+    classDef http stroke-width: 1px
+    classDef external stroke-dasharray: 4 3
+</pre>
+                </div>
+                <figcaption><strong>Four types and a fallback.</strong> A path with no dot, or an extension not in the list, gets <code>text/plain</code>.</figcaption>
+            </figure>
+
+            <p>The fallback matters. A browser refuses a stylesheet sent as <code>text/plain</code>, and it won't show an SVG image sent that way. Scripts are different: a classic <code>&lt;script src&gt;</code> still runs, because browsers only insist on a JavaScript type when the server sends <code>X-Content-Type-Options: nosniff</code>. That is how <code>assets/site.js</code> and the Mermaid library of this site load.</p>
+
+            <h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+            <p>The button asks for six files, one after another, and shows the <code>Content-Type</code> that came back with each.</p>
+            <div class="table-wrap">
+                <table class="table table--stack">
+                    <caption><strong>Table 1.</strong> Six files and the type the server sent.</caption>
+                    <thead>
+                        <tr><th scope="col">File</th><th scope="col">Rule</th><th scope="col">Content-Type received</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr data-file="../index.html"><th scope="row" data-label="File"><code>index.html</code></th><td data-label="Rule"><code>.html</code></td><td class="result" data-label="Received">—</td></tr>
+                        <tr data-file="../styles.css"><th scope="row" data-label="File"><code>styles.css</code></th><td data-label="Rule"><code>.css</code></td><td class="result" data-label="Received">—</td></tr>
+                        <tr data-file="../samples/info.json"><th scope="row" data-label="File"><code>samples/info.json</code></th><td data-label="Rule"><code>.json</code></td><td class="result" data-label="Received">—</td></tr>
+                        <tr data-file="../samples/chip.png"><th scope="row" data-label="File"><code>samples/chip.png</code></th><td data-label="Rule"><code>.png</code></td><td class="result" data-label="Received">—</td></tr>
+                        <tr data-file="../samples/notes.txt"><th scope="row" data-label="File"><code>samples/notes.txt</code></th><td data-label="Rule">Not in the list</td><td class="result" data-label="Received">—</td></tr>
+                        <tr data-file="../assets/site.js"><th scope="row" data-label="File"><code>assets/site.js</code></th><td data-label="Rule">Not in the list</td><td class="result" data-label="Received">—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <noscript><p class="callout">The button needs JavaScript. You can open each file: <a href="../samples/info.json">info.json</a>, <a href="../samples/chip.png">chip.png</a>, <a href="../samples/notes.txt">notes.txt</a>.</p></noscript>
+            <div class="actions" data-needs-script hidden>
+                <button class="button button--primary" type="button" data-send-all>Request all six files</button>
+            </div>
+            <figure class="payload">
+                <img src="../samples/chip.png" width="64" height="64" alt="A small black chip with an orange dot in the middle.">
+                <figcaption><code>samples/chip.png</code>, sent as <code>image/png</code>, so the browser draws it.</figcaption>
+            </figure>
+
+            <h2 id="small-print">Small print<a class="anchor" href="#small-print" aria-label="Link to this section">#</a></h2>
+            <ul>
+                <li><strong>Case counts.</strong> The lookup uses <code>strcmp()</code>, so <code>photo.PNG</code> doesn't match <code>.png</code> and is sent as <code>text/plain</code>.</li>
+                <li><strong>Only the last dot counts.</strong> <code>backup.html.old</code> has the extension <code>.old</code>.</li>
+                <li><strong>Nothing reads the file.</strong> A PNG renamed to <code>.html</code> is sent as <code>text/html</code>. The server trusts the name.</li>
             </ul>
-            <p>Best viewed by candlelight at 800 × 600.</p>
-            <p>Every page, picture and stylesheet on this site was sent by Nano Server C, one request at a time.</p>
-        </footer>
+
+            <nav class="pager" aria-label="Previous and next page">
+                <a href="headers.html" rel="prev"><span class="pager__dir">Previous</span><span class="pager__title">← Headers</span></a>
+                <a class="pager__next" href="streaming.html" rel="next"><span class="pager__dir">Next</span><span class="pager__title">Streaming →</span></a>
+            </nav>
+        </main>
     </div>
+
+    <footer class="site-footer">
+        <div class="site-footer__inner">
+            <p>Every file of this site was sent by Nano Server C, one request at a time.</p>
+            <p>Diagrams drawn with <a href="../vendor/mermaid-LICENSE.txt">Mermaid 11.17.2</a> (MIT).</p>
+        </div>
+    </footer>
+
+    <script src="../vendor/mermaid.min.js"></script>
+    <script src="../assets/site.js"></script>
     <script>
         (() => {
             "use strict";
 
-            const NAMES = {
-                "content-type": "Content-Type",
-                "content-length": "Content-Length",
-                "connection": "Connection",
-                "server": "Server",
-                "server-token": "Server-Token",
-            };
-            const ORDER = Object.keys(NAMES);
-            const number = new Intl.NumberFormat("en");
+            const { summon } = window.Site;
 
-            for (const el of document.querySelectorAll("[data-needs-script]")) {
-                el.hidden = false;
-            }
+            const button = document.querySelector("[data-send-all]");
 
-            // Send one request and read the whole response. Reading every byte
-            // keeps the server from logging a client that left halfway.
-            async function summon(path, options = {}) {
-                const started = performance.now();
-                const res = await fetch(path, { cache: "no-store", ...options });
-                const body = await res.arrayBuffer();
-                return { res, body, ms: performance.now() - started };
-            }
-
-            // The response head, rebuilt in the order the server writes it.
-            function head(res) {
-                const rank = (name) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
-                const names = [...res.headers.keys()].sort((a, b) => rank(a) - rank(b));
-                const lines = names.map((name) => `${NAMES[name] ?? name}: ${res.headers.get(name)}`);
-                return [`HTTP/1.1 ${res.status} ${res.statusText}`, ...lines].join("\n");
-            }
-
-            // Press the status code into the wax seal.
-            function stamp(seal, res) {
-                const reason = document.createElement("small");
-                reason.textContent = res.statusText;
-                seal.className = res.ok ? "seal" : "seal seal--error";
-                seal.replaceChildren(String(res.status), reason);
-            }
-
-            function noAnswer(seal, scroll) {
-                seal.className = "seal seal--waiting";
-                seal.textContent = "No response";
-                scroll.textContent = "No response. Is the server still running?";
-            }
-
-            for (const row of document.querySelectorAll("[data-file]")) {
-                row.querySelector("a").textContent = new URL(row.dataset.file, location.href).pathname;
-            }
-
-            const button = document.querySelector("[data-inspect]");
             button.addEventListener("click", async () => {
                 button.disabled = true;
                 for (const row of document.querySelectorAll("[data-file]")) {
                     const cell = row.querySelector(".result");
+                    cell.className = "result";
                     cell.textContent = "…";
                     try {
-                        const { res } = await summon(row.dataset.file);
-                        cell.className = "result " + (res.ok ? "ok" : "not-found");
-                        cell.textContent = res.headers.get("content-type") ?? "(none)";
+                        // One at a time: the server handles one client at a time
+                        const { res } = await summon(new URL(row.dataset.file, location.href).pathname);
+                        cell.className = `result ${res.ok ? "is-ok" : "is-err"}`;
+                        cell.textContent = res.ok
+                            ? res.headers.get("content-type")
+                            : `${res.status} ${res.statusText}`;
                     } catch {
+                        cell.className = "result is-err";
                         cell.textContent = "No response";
                     }
                 }
