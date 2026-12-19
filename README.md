@@ -99,29 +99,26 @@ This deletes the `build/` folder and `bin/server`. The demo site in `bin/` stays
 
 ## The demo site
 
-The `bin/` folder holds a demo site. It is the documentation of the server, served by the server itself.
+The `bin/` folder holds a one-page demo. Open <http://localhost:8080/index.html> and press a request. The page sends a real request to the server and shows the real answer: the status, one line on why the server answered that way, the headers and the body.
 
-**The home page** explains the architecture with four diagrams:
+The answer fills a field of color: coral when the server sends the file, red when it refuses. Under the status, one square stands for each 4 KB piece the server sends, and the squares fill as the bytes arrive. On a wide screen the answer has a column of its own, and the page opens on the answer for itself, `GET /index.html`. On a phone it opens under the request you pressed.
 
-1. The system context.
-2. The module dependencies. Click a module to see what it calls, and what calls it.
-3. One request, from connect to close.
-4. The main loop.
+The requests come in two groups: what the server sends and what it refuses.
 
-**Six more pages** cover the HTTP features of the server:
+| Button | What it shows |
+| --- | --- |
+| `GET /index.html` | This page, sent as `text/html` |
+| `GET /samples/info.json` | A JSON file, sent as `application/json` |
+| `GET /samples/chip.png` | A PNG image |
+| `GET /samples/notes.txt` | A type the server doesn't know, sent as `text/plain` |
+| `GET /samples/garden.png` | A 2 MB image, sent in 4 KB chunks: 492 squares |
+| `HEAD /samples/garden.png` | The headers only: 492 empty squares, because there is no body |
+| `GET /missing.html` | 404 for a file that doesn't exist |
+| `GET //etc/passwd` | 404 for a path outside the folder: the server blocks it |
+| `POST /index.html` | 405, with the `Allow` header |
+| `BREW /index.html` | 501 for a method the server doesn't know |
 
-- the request line
-- methods
-- status codes
-- headers
-- content types
-- streaming a 2 MB file
-
-Each page has a diagram of its code path. Each page also has a button. The button sends a real request and shows the real answer.
-
-**It works offline.** [Mermaid](https://mermaid.js.org/) draws the diagrams. A copy of Mermaid is in `bin/vendor/`, so the site needs no network.
-
-**It also works from the project root.** All links are relative. Start the server from the project root, then open <http://localhost:8080/bin/index.html>.
+You can also send your own method and path. The whole demo is two files, `index.html` and `styles.css`, with no library and no downloaded fonts. Start the server from `bin/`, because the demo asks for its files by their full path. The design and its decisions are in [DESIGN.md](DESIGN.md).
 
 ## The log
 
@@ -235,7 +232,7 @@ One request goes through eight steps:
    - `GET` and `HEAD` go to the static files handler, for any path.
    - Other known methods get `405 Method Not Allowed`.
    - Unknown methods get `501 Not Implemented`.
-5. **Find the file.** The server removes the first `/` of the path. Then it joins the path to the document root. For example, `/pages/status.html` becomes `./pages/status.html`.
+5. **Find the file.** The server removes the first `/` of the path. Then it joins the path to the document root. For example, `/samples/info.json` becomes `./samples/info.json`.
 6. **Build the response.** The handler, `static_files_handle()`, opens the file once. It fills an `HttpResponse` struct with the status, the headers and the open file.
    - If the file can't be opened, or is a folder, the handler fills a 404 response instead.
    - The handler never touches the socket.

@@ -828,11 +828,11 @@ The file is opened **once**, here, and the same `FILE *` travels in the response
 | Server started in | `DOCUMENT_ROOT` | Request | File opened | Result |
 | --- | --- | --- | --- | --- |
 | `bin/` | `"."` | `GET /index.html` | `./index.html` | 200 |
-| `bin/` | `"."` | `GET /pages/status.html` | `./pages/status.html` | 200 |
-| `bin/` | `"."` | `GET /pages` | `./pages` | 404: a directory |
+| `bin/` | `"."` | `GET /samples/info.json` | `./samples/info.json` | 200 |
+| `bin/` | `"."` | `GET /samples` | `./samples` | 404: a directory |
 | `bin/` | `"."` | `GET /` | `./` | 404: the root itself is a directory |
 | project root | `"."` | `GET /index.html` | `./index.html` | 404: there is no such file |
-| project root | `"."` | `GET /bin/index.html` | `./bin/index.html` | 200. The demo site uses relative links, so its pages work from here too. |
+| project root | `"."` | `GET /bin/index.html` | `./bin/index.html` | 200. The page loads, but its demo buttons ask for `/samples/...`, which isn't there: start the server in `bin/` for the demo. |
 | project root | `"bin"` | `GET /index.html` | `bin/index.html` | 200 |
 
 An absolute root, such as `"/var/www"`, doesn't depend on where the server is started. Either way, the first log line shows the absolute path of the folder that is served.

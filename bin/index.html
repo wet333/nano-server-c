@@ -3,664 +3,348 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Nano Server C: a small HTTP/1.1 static file server written in C. Architecture, request lifecycle, modules and configuration.">
-    <title>Nano Server C · Documentation</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' font-weight='700' fill='%23fff' text-anchor='middle'%3EN%3C/text%3E%3C/svg%3E">
+    <title>Nano Server C</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23ff786b' d='M0 0h4v4H0z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
+    <noscript><style>.group, .compose, .field { display: none; }</style></noscript>
 </head>
 <body>
-    <a class="skip-link" href="#main">Skip to content</a>
-
-    <header class="topbar">
-        <div class="topbar__inner">
-            <a class="brand" href="index.html"><span class="brand__mark" aria-hidden="true">N</span>Nano Server C</a>
-            <span class="version">v1.0</span>
-            <nav class="topnav" aria-label="Main">
-                <ul>
-                    <li><a href="#architecture">Architecture</a></li>
-                    <li><a href="#request-lifecycle">Request lifecycle</a></li>
-                    <li><a href="pages/request.html">HTTP features</a></li>
+    <div class="page">
+        <main class="ask">
+            <header class="intro">
+                <p class="brand">Nano Server C</p>
+                <h1>A tiny web server, written in&nbsp;C.</h1>
+                <p class="lead">Pick a request. The server that sent you this page answers it, live.</p>
+                <ul class="legend">
+                    <li class="legend__sent">Coral: it sends the file.</li>
+                    <li class="legend__refused">Red: it refuses.</li>
+                    <li class="legend__piece">Each square: one 4 KB piece of the answer.</li>
                 </ul>
-            </nav>
-        </div>
-    </header>
-
-    <div class="layout">
-        <aside class="sidebar">
-            <details data-menu>
-                <summary>Menu</summary>
-                <nav aria-label="Documentation">
-                    <p class="sidebar__group">Overview</p>
-                    <ul>
-                        <li><a href="#introduction">Introduction</a></li>
-                        <li><a href="#quick-start">Quick start</a></li>
-                        <li><a href="#system-context">System context</a></li>
-                        <li><a href="#architecture">Architecture</a></li>
-                        <li><a href="#request-lifecycle">Request lifecycle</a></li>
-                        <li><a href="#process-lifecycle">Process lifecycle</a></li>
-                        <li><a href="#modules">Modules</a></li>
-                        <li><a href="#configuration">Configuration</a></li>
-                        <li><a href="#features">HTTP features</a></li>
-                        <li><a href="#limitations">Limitations</a></li>
-                    </ul>
-                    <p class="sidebar__group">HTTP features</p>
-                    <ul>
-                        <li><a href="pages/request.html">Request line</a></li>
-                        <li><a href="pages/methods.html">Methods</a></li>
-                        <li><a href="pages/status.html">Status codes</a></li>
-                        <li><a href="pages/headers.html">Headers</a></li>
-                        <li><a href="pages/mime.html">Content types</a></li>
-                        <li><a href="pages/streaming.html">Streaming</a></li>
-                    </ul>
-                </nav>
-            </details>
-        </aside>
-
-        <main id="main" class="doc">
-            <header class="page-head" id="introduction">
-                <p class="eyebrow">Documentation</p>
-                <h1>Nano Server C</h1>
-                <p class="lede">A small HTTP/1.1 static file server written in C. It reads a request, sends the file it names, and closes the connection. This site is served by it.</p>
-                <ul class="meta" aria-label="Technologies">
-                    <li><span class="tag">C</span></li>
-                    <li><span class="tag">POSIX sockets</span></li>
-                    <li><span class="tag">HTTP/1.1</span></li>
-                    <li><span class="tag">No dependencies</span></li>
-                </ul>
+                <dl class="facts">
+                    <div><dt>826</dt><dd>lines of C</dd></div>
+                    <div><dt>0</dt><dd>dependencies</dd></div>
+                    <div><dt>1</dt><dd>client at a time</dd></div>
+                    <div><dt>4 KB</dt><dd>sent at a time</dd></div>
+                </dl>
             </header>
 
-            <dl class="stats">
-                <div><dt>Lines of C</dt><dd>826</dd></div>
-                <div><dt>Modules</dt><dd>13</dd></div>
-                <div><dt>Layers</dt><dd>4</dd></div>
-                <div><dt>Port</dt><dd>8080</dd></div>
-                <div><dt>Clients at a time</dt><dd>1</dd></div>
-                <div><dt>Heap allocations</dt><dd>0</dd></div>
-            </dl>
+            <p class="sr-only" id="meta" role="status">No request sent yet.</p>
 
-            <p>Nano Server C listens on port 8080. For every connection it reads the first line of the request, opens the file named by the path, and sends it back with a status line and a few headers. Then it closes the connection and waits for the next client.</p>
-            <p>The code is split into four layers. Each layer has one job and only calls the layers below it, so every file stays small and can be read on its own. The diagrams on this page show that structure, and the order of calls for one request.</p>
+            <section class="group" aria-labelledby="sends">
+                <h2 id="sends">It sends</h2>
+                <ol class="tries">
+                    <li><button type="button" data-method="GET" data-path="/index.html" data-expect="200" data-why="This page itself. It knows .html, so it says text/html."><code><span class="method">GET</span> <span class="path">/index.html</span></code><span class="what">This page</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="GET" data-path="/samples/info.json" data-expect="200" data-why="It knows .json, so it says application/json."><code><span class="method">GET</span> <span class="path">/samples/info.json</span></code><span class="what">A JSON file</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="GET" data-path="/samples/chip.png" data-expect="200" data-why="It knows .png, so it says image/png."><code><span class="method">GET</span> <span class="path">/samples/chip.png</span></code><span class="what">A tiny PNG image</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="GET" data-path="/samples/notes.txt" data-expect="200" data-why="It knows .html, .htm, .css, .json and .png. Anything else goes out as text/plain."><code><span class="method">GET</span> <span class="path">/samples/notes.txt</span></code><span class="what">A type it doesn't know</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="GET" data-path="/samples/garden.png" data-expect="200" data-why="It reads the file 4 KB at a time and sends each piece as soon as it has it."><code><span class="method">GET</span> <span class="path">/samples/garden.png</span></code><span class="what">A 2 MB image</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="HEAD" data-path="/samples/garden.png" data-expect="200" data-why="HEAD gets the same headers as GET, and no body."><code><span class="method">HEAD</span> <span class="path">/samples/garden.png</span></code><span class="what">Only the headers</span><span class="got" aria-hidden="true"></span></button></li>
+                </ol>
+            </section>
 
-            <h2 id="quick-start">Quick start<a class="anchor" href="#quick-start" aria-label="Link to this section">#</a></h2>
-            <ol class="steps">
-                <li>
-                    <strong>Build</strong> the server. The binary goes to <code>bin/server</code>.
-                    <div class="code"><pre><code>make</code></pre></div>
-                </li>
-                <li>
-                    <strong>Test</strong> it, from the project root. There is one test program per module: <code>make test</code> prints one line for each, and fails if a check fails.
-                    <div class="code"><pre><code>make test</code></pre></div>
-                </li>
-                <li>
-                    <strong>Run</strong> it from <code>bin/</code>. File paths are resolved from <code>DOCUMENT_ROOT</code> in <code>config.h</code>: by default, the folder the server starts in.
-                    <div class="code"><pre><code>cd bin &amp;&amp; ./server</code></pre></div>
-                </li>
-                <li>
-                    <strong>Open</strong> <code>http://localhost:8080/index.html</code>. Ask for the file by name: there is no default page, so <code>/</code> returns 404. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
-                </li>
-            </ol>
+            <section class="group group--refuses" aria-labelledby="refuses">
+                <h2 id="refuses">It refuses</h2>
+                <ol class="tries">
+                    <li><button type="button" data-method="GET" data-path="/missing.html" data-expect="404" data-why="There is no such file, so it answers 404 with a small JSON body."><code><span class="method">GET</span> <span class="path">/missing.html</span></code><span class="what">A file that isn't there</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="GET" data-path="//etc/passwd" data-expect="404" data-why="A path with .. or a leading // is refused, as if the file were missing."><code><span class="method">GET</span> <span class="path">//etc/passwd</span></code><span class="what">A file outside its folder</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="POST" data-path="/index.html" data-expect="405" data-why="POST is a method it knows but doesn't serve. Allow lists the ones it does."><code><span class="method">POST</span> <span class="path">/index.html</span></code><span class="what">A method it doesn't serve</span><span class="got" aria-hidden="true"></span></button></li>
+                    <li><button type="button" data-method="BREW" data-path="/index.html" data-expect="501" data-why="BREW is not a method it knows."><code><span class="method">BREW</span> <span class="path">/index.html</span></code><span class="what">A method it doesn't know</span><span class="got" aria-hidden="true"></span></button></li>
+                </ol>
+            </section>
 
-            <h2 id="system-context">System context<a class="anchor" href="#system-context" aria-label="Link to this section">#</a></h2>
-            <p>The server is one process. It talks to three things: the browser over TCP, the files in its document root (by default, the folder it was started in), and the terminal, where it writes one log line per request and receives <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
-
-            <figure class="diagram" data-diagram id="fig-context">
-                <div class="diagram__bar">
-                    <p class="diagram__title">Figure 1 <span>· System context</span></p>
-                    <div class="diagram__tools" data-needs-script hidden>
-                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
-                    </div>
+            <form class="compose" id="compose" aria-labelledby="own">
+                <h2 id="own">Write your own</h2>
+                <div class="compose__row">
+                    <select name="method" aria-label="Method">
+                        <option>GET</option>
+                        <option>HEAD</option>
+                        <option>POST</option>
+                        <option>PUT</option>
+                        <option>DELETE</option>
+                        <option>OPTIONS</option>
+                        <option>BREW</option>
+                    </select>
+                    <input name="path" value="/index.html" aria-label="Path" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+                    <button type="submit">Send</button>
                 </div>
-                <div class="diagram__body" data-min style="--min: 560px">
-<pre class="mermaid">
-flowchart LR
-    browser(["Browser"])
-    subgraph machine ["Your machine"]
-        server["<b>Nano Server C</b><br/>./server · port 8080"]
-        files[("bin/<br/>HTML · CSS · JSON · PNG")]
-        terminal["Terminal<br/>stdout · stderr"]
-    end
-    browser <-->|"HTTP/1.1 over TCP"| server
-    server -->|"fopen() · fread()"| files
-    server -->|"log lines"| terminal
-    terminal -.->|"Ctrl+C: SIGINT"| server
-    class browser external
-    classDef external stroke-dasharray: 4 3
-</pre>
-                </div>
-                <figcaption><strong>The server and its surroundings.</strong> Solid arrows carry data; the dashed arrow is a signal. The server never writes a file.</figcaption>
-            </figure>
+            </form>
 
-            <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
-            <p>Twelve <code>.c</code> files in four layers, and <code>log.c</code> below them. An arrow means "calls a function of". Arrows only go down, or stay in the same layer: the network code knows nothing about HTTP, and the HTTP code knows nothing about files.</p>
-
-            <figure class="diagram diagram--interactive" data-diagram id="fig-architecture">
-                <div class="diagram__bar">
-                    <p class="diagram__title">Figure 2 <span>· Module dependencies</span></p>
-                    <div class="diagram__tools" data-needs-script hidden>
-                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
-                    </div>
-                </div>
-                <div class="diagram__body" data-min style="--min: 620px">
-<pre class="mermaid">
-flowchart TB
-    subgraph L4 ["Layer 4 · Program"]
-        main["main.c<br/><small>entry point, accept loop</small>"]
-        signals["signals.c<br/><small>Ctrl+C, SIGTERM, SIGPIPE</small>"]
-        connection["server/connection.c<br/><small>receives, sends</small>"]
-        router["server/router.c<br/><small>method + path → handler</small>"]
-    end
-    subgraph L3 ["Layer 3 · Handlers"]
-        files["static_files.c<br/><small>a file, or 404</small>"]
-    end
-    subgraph L2 ["Layer 2 · HTTP"]
-        request["request.c<br/><small>parses the request line</small>"]
-        method["method.c<br/><small>GET ⇄ enum</small>"]
-        response["response.c<br/><small>status line, headers</small>"]
-        mime["mime.c<br/><small>extension → type</small>"]
-        status["status.c<br/><small>404 → Not Found</small>"]
-    end
-    subgraph L1 ["Layer 1 · Network"]
-        tcp["tcp_server.c<br/><small>open, accept, close</small>"]
-        io["socket_io.c<br/><small>recv, send</small>"]
-    end
-    subgraph U ["Shared · util/"]
-        log["log.c<br/><small>the only one that prints</small>"]
-    end
-
-    main --> signals & tcp & connection
-    connection --> io & request & method & router & response & status
-    router --> files & response & method
-    request --> method
-    files --> response & mime
-    response --> status & mime
-    main & connection & files --> log
-
-    %% Invisible links that keep the four layers stacked in order
-    router ~~~ files
-    files ~~~ request
-    status ~~~ tcp
-    io ~~~ log
-
-    class main,signals,connection,router program
-    class files handlers
-    class request,method,response,mime,status http
-    class tcp,io network
-    class log shared
-    classDef shared stroke-width: 1px
-    classDef program stroke-width: 1px
-    classDef handlers stroke-width: 1px
-    classDef http stroke-width: 1px
-    classDef network stroke-width: 1px
-</pre>
-                </div>
-                <ul class="legend" aria-label="Legend">
-                    <li class="l-program"><span class="swatch" aria-hidden="true"></span>Program</li>
-                    <li class="l-handlers"><span class="swatch" aria-hidden="true"></span>Handlers</li>
-                    <li class="l-http"><span class="swatch" aria-hidden="true"></span>HTTP</li>
-                    <li class="l-network"><span class="swatch" aria-hidden="true"></span>Network</li>
-                    <li data-needs-script hidden><span class="line" aria-hidden="true"></span>Calls</li>
-                    <li data-needs-script hidden><span class="line line--in" aria-hidden="true"></span>Called by</li>
-                </ul>
-                <div class="inspector" data-inspector data-needs-script hidden aria-live="polite">
-                    <p class="inspector__empty">Select a module to see its job, its public functions, what it calls and what calls it.</p>
-                </div>
-                <figcaption><strong>Who calls whom.</strong> Every box is one file in <code>src/</code>, with a header of the same name in <code>include/</code>. <code>log.c</code> is not a layer: it sits below them all, so the program and the handlers can call it, while <code>http/</code> and <code>net/</code> never do. Table&nbsp;1 below lists each module's functions.</figcaption>
-            </figure>
-
-            <div class="table-wrap">
-                <table class="table table--stack">
-                    <caption><strong>The four layers.</strong> From the top of the diagram down.</caption>
-                    <thead>
-                        <tr><th scope="col">Layer</th><th scope="col">Folder</th><th scope="col">Responsibility</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-program">Program</span></th><td class="nowrap" data-label="Folder"><code>src/</code>, <code>src/server/</code></td><td data-label="Job">Starts the server, runs the accept loop, and stops cleanly on a signal. For each client, <code>connection.c</code> receives the request and sends the response, and <code>router.c</code> picks the handler.</td></tr>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-handlers">Handlers</span></th><td class="nowrap" data-label="Folder"><code>src/handlers/</code></td><td data-label="Job">Decides the answer. A handler gets a request and fills a response: <code>static_files.c</code> answers with a file or a 404. It never sees the socket.</td></tr>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-http">HTTP</span></th><td class="nowrap" data-label="Folder"><code>src/http/</code></td><td data-label="Job">Speaks the protocol: parses the request line, describes a response and writes its status line and headers. It only works on memory.</td></tr>
-                        <tr><th scope="row" data-label="Layer"><span class="tag l-network">Network</span></th><td class="nowrap" data-label="Folder"><code>src/net/</code></td><td data-label="Job">Moves bytes: opens the port, accepts clients, receives and sends.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <h2 id="request-lifecycle">Request lifecycle<a class="anchor" href="#request-lifecycle" aria-label="Link to this section">#</a></h2>
-            <p>What happens, in order, between the moment a browser connects and the moment the connection closes. Only <code>socket_io.c</code> moves bytes to and from the browser, and only <code>connection.c</code> calls it. <code>router.c</code> picks the handler, and the handler, <code>static_files.c</code>, fills a response; it never sees the socket.</p>
-
-            <figure class="diagram" data-diagram id="fig-lifecycle">
-                <div class="diagram__bar">
-                    <p class="diagram__title">Figure 3 <span>· One request, from connect to close</span></p>
-                    <div class="diagram__tools" data-needs-script hidden>
-                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
-                    </div>
-                </div>
-                <div class="diagram__body" data-min style="--min: 720px">
-<pre class="mermaid">
-sequenceDiagram
-    autonumber
-    actor B as Browser
-    participant IO as socket_io.c
-    participant M as main.c
-    participant C as connection.c
-    participant R as request.c
-    participant RT as router.c
-    participant F as static_files.c
-    participant RS as response.c
-
-    B->>M: connect to :8080
-    B->>IO: GET /index.html
-    Note over M: tcp_server_accept()
-    M->>C: connection_handle()
-    C->>IO: socket_receive_text()
-    IO-->>C: the request text
-    C->>R: http_request_parse()
-    R-->>C: GET, "index.html"
-    C->>RT: router_handle()
-    Note over RT: the GET row of the route table
-    RT->>F: static_files_handle()
-    alt fopen() succeeds
-        F->>RS: http_response_set_file()
-        F-->>C: 200, body = the open file
-        C->>RS: http_response_write_head()
-        Note over C,RS: status.c: "OK"<br/>mime.c: text/html
-        C->>IO: socket_send_all()
-        IO->>B: 200 OK, 5 headers
-        loop every 4 KB of the file
-            C->>IO: socket_send_all()
-            IO->>B: file bytes
-        end
-    else fopen() fails
-        F->>RS: http_response_set_text()
-        F-->>C: 404, JSON body
-        C->>RS: http_response_write_head()
-        C->>IO: socket_send_all()
-        IO->>B: 404, JSON body
-    end
-    C->>RS: http_response_release()
-    Note over C: log.c: "GET /index.html -> 200 OK"
-    M->>B: close(client_fd)
-</pre>
-                </div>
-                <figcaption><strong>The path of one request.</strong> Solid arrows are calls or data; dashed arrows are return values. Only one branch of <code>alt</code> runs. The whole exchange happens on one connection, which is then closed.</figcaption>
-            </figure>
-
-            <h3 id="trace">Trace a real request</h3>
-            <p>These buttons send a request to the server that delivered this page. The left pane shows the lines the server logs for it, and the right pane shows the real response head.</p>
-            <noscript><p class="callout">The request buttons need JavaScript. You can still open <a href="index.html">index.html</a> or <a href="missing.html">missing.html</a> directly.</p></noscript>
-            <div class="demo" data-needs-script hidden>
-                <div class="demo__controls">
-                    <div class="actions">
-                        <button class="button button--primary" type="button" data-trace="index.html"><span class="method">GET</span> <span data-label>/index.html</span></button>
-                        <button class="button" type="button" data-trace="missing.html"><span class="method">GET</span> <span data-label>/missing.html</span></button>
-                    </div>
-                </div>
-                <div class="demo__status" aria-live="polite"><span class="pill" data-pill>Idle</span><span data-meta>No request sent yet.</span></div>
-                <div class="demo__output demo__output--split">
-                    <div class="terminal">
-                        <div class="terminal__bar">Server terminal</div>
-                        <pre data-log><span class="dim">Send a request to see its log lines.</span></pre>
-                    </div>
-                    <div>
-                        <p class="pane__title">Response head</p>
-                        <pre class="response" data-head>No response yet.</pre>
-                    </div>
-                </div>
-            </div>
-
-            <h2 id="process-lifecycle">Process lifecycle<a class="anchor" href="#process-lifecycle" aria-label="Link to this section">#</a></h2>
-            <p><code>main()</code> sets up the signals, opens the port, and then repeats one loop: wait for a client, serve it, close the connection. <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts the wait, and the loop sees the stop flag.</p>
-
-            <figure class="diagram" data-diagram id="fig-process">
-                <div class="diagram__bar">
-                    <p class="diagram__title">Figure 4 <span>· From start to shutdown</span></p>
-                    <div class="diagram__tools" data-needs-script hidden>
-                        <button class="button button--ghost button--sm" type="button" data-source-toggle aria-pressed="false">Source</button>
-                    </div>
-                </div>
-                <div class="diagram__body">
-<pre class="mermaid">
-flowchart TB
-    start(["./server"]) --> setup["signals_setup()<br/><small>SIGINT, SIGTERM: set a stop flag<br/>SIGPIPE: ignored</small>"]
-    setup --> open["tcp_server_open()<br/><small>socket, setsockopt, bind, listen</small>"]
-    open -->|error| failed(["exit 1"])
-    open --> check{"Stop flag<br/>set?"}
-    check -->|yes| shutdown["tcp_server_close()"]
-    shutdown --> done(["exit 0"])
-    check -->|no| accept["tcp_server_accept()<br/><small>waits for a client</small>"]
-    accept -->|client_fd| handle["connection_handle()<br/><small>Figure 3</small>"]
-    handle --> close["close(client_fd)"]
-    accept -.->|"-1: Ctrl+C or error"| next((" "))
-    close --> next
-    next --> check
-</pre>
-                </div>
-                <figcaption><strong>The main loop.</strong> The server handles one client at a time. While it serves one, the kernel keeps up to 3 more waiting (<code>LISTEN_BACKLOG</code>).</figcaption>
-            </figure>
-
-            <h2 id="modules">Modules<a class="anchor" href="#modules" aria-label="Link to this section">#</a></h2>
-            <p>A public function starts with its module's name, so a call tells you which file to open: <code>tcp_server_open()</code> is in <code>src/net/tcp_server.c</code>.</p>
-            <div class="table-wrap">
-                <table class="table table--stack table--stack-lg">
-                    <caption><strong>Table 1.</strong> Modules, from the top layer down.</caption>
-                    <thead>
-                        <tr><th scope="col">Module</th><th scope="col">Layer</th><th scope="col">Responsibility</th><th scope="col">Public functions</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr id="mod-main" data-module="main"><th scope="row" data-label="Module"><code>src/main.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Entry point. Sets up the signals, opens the port, runs the accept loop and shuts down.</td><td data-label="Functions"><div class="codes"><code>main()</code></div></td></tr>
-                        <tr id="mod-signals" data-module="signals"><th scope="row" data-label="Module"><code>src/signals.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Turns <kbd>Ctrl</kbd>+<kbd>C</kbd> and <code>SIGTERM</code> into a clean stop, and ignores <code>SIGPIPE</code> so a client that leaves can't kill the server.</td><td data-label="Functions"><div class="codes"><code>signals_setup()</code> <code>signals_stop_requested()</code></div></td></tr>
-                        <tr id="mod-connection" data-module="connection"><th scope="row" data-label="Module"><code>src/server/connection.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Serves one client: receives the request, parses and logs it, asks <code>router.c</code> for the response and sends it, without the body for <code>HEAD</code>. The only module that uses the client socket.</td><td data-label="Functions"><div class="codes"><code>connection_handle()</code></div></td></tr>
-                        <tr id="mod-router" data-module="router"><th scope="row" data-label="Module"><code>src/server/router.c</code></th><td data-label="Layer"><span class="tag l-program">Program</span></td><td data-label="Job">Holds the route table: <code>GET</code> and <code>HEAD</code> of any path go to <code>static_files.c</code>. Other methods get <code>405</code> with an <code>Allow</code> header, unknown ones <code>501</code>.</td><td data-label="Functions"><div class="codes"><code>router_handle()</code></div></td></tr>
-                        <tr id="mod-files" data-module="files"><th scope="row" data-label="Module"><code>src/handlers/static_files.c</code></th><td data-label="Layer"><span class="tag l-handlers">Handlers</span></td><td data-label="Job">Fills the response with a file from disk, or with a short JSON error and <code>404</code>. It never touches the socket.</td><td data-label="Functions"><div class="codes"><code>static_files_handle()</code></div></td></tr>
-                        <tr id="mod-request" data-module="request"><th scope="row" data-label="Module"><code>src/http/request.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Splits the request line into a method and a path. It only reads memory, so it can be tested without a network.</td><td data-label="Functions"><div class="codes"><code>http_request_parse()</code></div></td></tr>
-                        <tr id="mod-method" data-module="method"><th scope="row" data-label="Module"><code>src/http/method.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Converts between names like <code>"GET"</code> and the <code>HttpMethod</code> enum, in both directions.</td><td data-label="Functions"><div class="codes"><code>http_method_parse()</code> <code>http_method_name()</code></div></td></tr>
-                        <tr id="mod-response" data-module="response"><th scope="row" data-label="Module"><code>src/http/response.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Describes a response, with a text or file body, and writes its status line and headers into a buffer. It sends nothing.</td><td data-label="Functions"><div class="codes"><code>http_response_init()</code> <code>http_response_add_header()</code> <code>http_response_set_text()</code> <code>http_response_set_file()</code> <code>http_response_write_head()</code> <code>http_response_release()</code></div></td></tr>
-                        <tr id="mod-mime" data-module="mime"><th scope="row" data-label="Module"><code>src/http/mime.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Picks the <code>Content-Type</code> from the text after the last dot of the path.</td><td data-label="Functions"><div class="codes"><code>mime_type_from_path()</code> <code>mime_type_string()</code></div></td></tr>
-                        <tr id="mod-status" data-module="status"><th scope="row" data-label="Module"><code>src/http/status.c</code></th><td data-label="Layer"><span class="tag l-http">HTTP</span></td><td data-label="Job">Gives the reason phrase of each status code: <code>404</code> becomes <code>Not Found</code>.</td><td data-label="Functions"><div class="codes"><code>http_status_reason()</code></div></td></tr>
-                        <tr id="mod-tcp" data-module="tcp"><th scope="row" data-label="Module"><code>src/net/tcp_server.c</code></th><td data-label="Layer"><span class="tag l-network">Network</span></td><td data-label="Job">Opens the listening socket, accepts clients, and closes it. It knows nothing about HTTP.</td><td data-label="Functions"><div class="codes"><code>tcp_server_open()</code> <code>tcp_server_accept()</code> <code>tcp_server_close()</code></div></td></tr>
-                        <tr id="mod-log" data-module="log"><th scope="row" data-label="Module"><code>src/util/log.c</code></th><td data-label="Layer"><span class="tag">Shared</span></td><td data-label="Job">The only module that writes to the console: one line per message, with the time and a level. <code>INFO</code> goes to stdout, <code>ERROR</code> to stderr, and each line is written at once.</td><td data-label="Functions"><div class="codes"><code>log_info()</code><code>log_error()</code></div></td></tr>
-                        <tr id="mod-io" data-module="io"><th scope="row" data-label="Module"><code>src/net/socket_io.c</code></th><td data-label="Layer"><span class="tag l-network">Network</span></td><td data-label="Job">Receives the request as text, and sends a whole buffer even when <code>send()</code> sends less.</td><td data-label="Functions"><div class="codes"><code>socket_receive_text()</code> <code>socket_send_all()</code></div></td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <h2 id="configuration">Configuration<a class="anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
-            <p>The server's settings live in <code>include/config.h</code>. Only the program layer reads it: <code>main.c</code>, <code>connection.c</code> and <code>router.c</code> pass each value down as a function parameter, so the other layers don't depend on it. Change a value and run <code>make</code> again.</p>
-            <div class="table-wrap">
-                <table class="table table--stack">
-                    <caption><strong>Table 2.</strong> Settings in <code>config.h</code>.</caption>
-                    <thead>
-                        <tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Used for</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr><th scope="row" data-label="Setting"><code>SERVER_PORT</code></th><td class="num" data-label="Value">8080</td><td data-label="Used for">The TCP port the server listens on.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>LISTEN_BACKLOG</code></th><td class="num" data-label="Value">3</td><td data-label="Used for">Connections the kernel keeps waiting while the server is busy with a client.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>CLIENT_TIMEOUT_SECONDS</code></th><td class="num" data-label="Value">5</td><td data-label="Used for">Seconds a client can stay silent before the server drops it.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>DOCUMENT_ROOT</code></th><td class="num" data-label="Value">"."</td><td data-label="Used for">The folder files are served from. <code>.</code> is the folder the server starts in.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>SERVER_NAME</code></th><td class="num" data-label="Value">"AWetServerV1.0"</td><td data-label="Used for">The value of the <code>Server</code> header.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>REQUEST_MAX_BYTES</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">The longest request the server reads.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>RESPONSE_HEAD_MAX</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">Room for the status line and the headers.</td></tr>
-                        <tr><th scope="row" data-label="Setting"><code>FILE_CHUNK_SIZE</code></th><td class="num" data-label="Value">4096</td><td data-label="Used for">Bytes of a file read and sent at a time.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <p>Two limits size structs of the HTTP code, so they live in its headers: <code>HTTP_PATH_MAX</code> (4096) in <code>http/request.h</code> and <code>HTTP_RESPONSE_MAX_HEADERS</code> (20) in <code>http/response.h</code>.</p>
-
-            <h2 id="features">HTTP features<a class="anchor" href="#features" aria-label="Link to this section">#</a></h2>
-            <p>One page for each part of HTTP the server implements. Each page has a diagram of the code path and a button that sends a real request.</p>
-            <ul class="cards">
-                <li class="card">
-                    <h3><a href="pages/request.html">Request line</a></h3>
-                    <p>How the method and the path are read, and how the path becomes a file.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">request.c</span><span class="tag tag--mono l-network">socket_io.c</span></p>
-                </li>
-                <li class="card">
-                    <h3><a href="pages/methods.html">Methods</a></h3>
-                    <p>Seven methods recognized by name, and the route table that serves two of them.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">method.c</span><span class="tag tag--mono l-program">router.c</span></p>
-                </li>
-                <li class="card">
-                    <h3><a href="pages/status.html">Status codes</a></h3>
-                    <p>The four codes the server sends, <code>200</code>, <code>404</code>, <code>405</code> and <code>501</code>, and how it picks one.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">status.c</span><span class="tag tag--mono l-program">router.c</span><span class="tag tag--mono l-handlers">static_files.c</span></p>
-                </li>
-                <li class="card">
-                    <h3><a href="pages/headers.html">Headers</a></h3>
-                    <p>The headers of every response, line by line, and why the connection closes.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">response.c</span></p>
-                </li>
-                <li class="card">
-                    <h3><a href="pages/mime.html">Content types</a></h3>
-                    <p>How the file extension decides the <code>Content-Type</code> header.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-http">mime.c</span></p>
-                </li>
-                <li class="card">
-                    <h3><a href="pages/streaming.html">Streaming</a></h3>
-                    <p>A 2&nbsp;MB file sent through one 4&nbsp;KB buffer, and clients that leave early.</p>
-                    <p class="card__tags"><span class="tag tag--mono l-handlers">static_files.c</span><span class="tag tag--mono l-network">socket_io.c</span></p>
-                </li>
-            </ul>
-
-            <h2 id="limitations">Limitations<a class="anchor" href="#limitations" aria-label="Link to this section">#</a></h2>
-            <p>These parts of HTTP are not implemented. Each one is a good next step for the code.</p>
-            <ul>
-                <li><strong>Keep-alive.</strong> Every connection closes after one response.</li>
-                <li><strong>Query strings.</strong> <code>?page=2</code> becomes part of the file name.</li>
-                <li><strong>Request headers and bodies</strong> are never read.</li>
-                <li><strong>A default page.</strong> <code>/</code> returns 404: ask for <code>/index.html</code>.</li>
-                <li><strong>403 Forbidden.</strong> Paths with <code>..</code> are blocked, but answered with 404, as if the file didn't exist.</li>
-                <li><strong>Chunked transfer, compression and HTTPS.</strong></li>
-                <li><strong>Writes.</strong> The server never writes a file.</li>
-            </ul>
-
-            <nav class="pager" aria-label="Next page">
-                <a class="pager__next" href="pages/request.html" rel="next"><span class="pager__dir">Next</span><span class="pager__title">Request line →</span></a>
-            </nav>
+            <noscript><p>The requests need JavaScript. You can still open <a href="samples/info.json">info.json</a> or <a href="missing.html">missing.html</a>.</p></noscript>
         </main>
+
+        <aside class="field" id="field" aria-label="The answer">
+            <div class="answer" id="answer" hidden>
+                <div class="sign">
+                    <p class="line"><code id="line"></code></p>
+                    <div class="status">
+                        <p class="code" id="code"></p>
+                        <p class="said" id="said"></p>
+                        <p class="why" id="why"></p>
+                    </div>
+                    <div class="pieces">
+                        <div class="cells" id="cells" aria-hidden="true"></div>
+                        <p class="numbers" id="numbers"></p>
+                    </div>
+                </div>
+                <div class="data">
+                    <section>
+                        <h3>Headers</h3>
+                        <dl class="headers" id="head"></dl>
+                    </section>
+                    <section>
+                        <h3>Body</h3>
+                        <div class="body" id="body"></div>
+                    </section>
+                </div>
+            </div>
+        </aside>
     </div>
 
-    <footer class="site-footer">
-        <div class="site-footer__inner">
-            <p>Every file of this site was sent by Nano Server C, one request at a time.</p>
-            <p>Diagrams drawn with <a href="vendor/mermaid-LICENSE.txt">Mermaid 11.17.2</a> (MIT).</p>
-        </div>
+    <footer>
+        <p>Run it yourself: <code>make</code>, then <code>cd bin &amp;&amp; ./server</code>, then open <code>http://localhost:8080/index.html</code>.</p>
+        <p>Every byte of this page came from that server: no web fonts, no libraries, nothing from anywhere else.</p>
     </footer>
 
-    <script src="vendor/mermaid.min.js"></script>
-    <script src="assets/site.js"></script>
     <script>
-        (() => {
-            "use strict";
+        const $ = (selector) => document.querySelector(selector);
+        const form = $("#compose");
+        const field = $("#field");
+        const answer = $("#answer");
+        const cells = $("#cells");
+        const buttons = [...document.querySelectorAll("[data-path]")];
+        const calm = matchMedia("(prefers-reduced-motion: reduce)");
+        // Two columns: the requests on the left, the answer on the right
+        const wide = matchMedia("(min-width: 60rem)");
+        // The order the server writes its headers in; extra ones come last
+        const ORDER = ["content-type", "content-length", "connection", "server"];
+        // Why it answered so, for requests you write yourself
+        const WHY = {
+            200: "The file is there, so it sends it.",
+            404: "No file at that path, or a path outside its folder.",
+            405: "A method it knows but doesn't serve. Allow lists the ones it does.",
+            501: "Not a method it knows.",
+        };
+        // The server reads a file and sends it 4 KB at a time (FILE_CHUNK_SIZE)
+        const PIECE = 4096;
+        const count = (n) => n.toLocaleString("en");
+        // 0 for an empty answer, 1 for 2 MB or more
+        const size = (bytes) => Math.min(1, Math.log10(1 + bytes) / 6.3);
+        let run = null;
+        let origin = null;
+        let inFlight = null;
+        let imageUrl = null;
+        let lastWidth = innerWidth;
 
-            const { make, summon, headLines, setPill, serverLog, renderLog, number } = window.Site;
-
-            // ----------------------------------------- Figure 2: select a module
-
-            const figure = document.querySelector("#fig-architecture");
-            const inspector = figure.querySelector("[data-inspector]");
-            const emptyInspector = inspector.innerHTML;
-            const LAYERS = { program: "Program", handlers: "Handlers", http: "HTTP", network: "Network", shared: "Shared" };
-            const LAYER_CLASS = { program: "l-program", handlers: "l-handlers", http: "l-http", network: "l-network", shared: "" };
-
-            // What Table 1 says about each module
-            const modules = {};
-            for (const row of document.querySelectorAll("tr[data-module]")) {
-                const cells = row.querySelectorAll("th, td");
-                modules[row.dataset.module] = {
-                    path: cells[0].textContent.trim(),
-                    file: cells[0].textContent.trim().split("/").pop(),
-                    job: cells[2],
-                    functions: [...cells[3].querySelectorAll("code")].map((code) => code.textContent),
-                };
+        // On a wide screen the answer has its own column; on a narrow one it opens under the request
+        function place() {
+            if (origin) {
+                wide.matches ? field.append(answer) : origin.after(answer);
             }
+        }
 
-            let graph = null;        // { svg, nodes: Map, edges: [] } for the drawing on screen
-            let selected = null;
+        // One square for each 4 KB piece, as big as the room allows
+        function lay(pieces) {
+            const width = cells.clientWidth;
+            const room = parseFloat(getComputedStyle(cells).maxHeight) || 144;
+            let side = 40;
+            let gap = 8;
+            for (; side > 6; side--) {
+                gap = Math.max(2, Math.round(side / 5));
+                const columns = Math.max(1, Math.floor((width + gap) / (side + gap)));
+                if (Math.ceil(pieces / columns) * (side + gap) - gap <= room) {
+                    break;
+                }
+            }
+            cells.style.setProperty("--side", `${side}px`);
+            cells.style.setProperty("--gap", `${gap}px`);
+            if (cells.children.length !== pieces) {
+                cells.replaceChildren(...Array.from({ length: pieces }, () => document.createElement("i")));
+            }
+        }
 
-            function linkMarker(svg, edge, kind) {
-                // Arrowheads are shared <marker>s; highlighted lines get a copy in their color
-                const original = edge.dataset.marker;
-                if (!original) {
+        function fill(shown) {
+            const on = Math.ceil(shown * cells.children.length - 1e-6);
+            [...cells.children].forEach((cell, i) => cell.classList.toggle("on", i < on));
+        }
+
+        // The squares fill as the bytes arrive, never ahead of them
+        function animate(job) {
+            const frame = (now) => {
+                if (job !== run) {
                     return;
                 }
-                const id = `${original}-${kind}`;
-                if (!svg.getElementById(id)) {
-                    const base = svg.getElementById(original);
-                    if (!base) {
-                        return;
-                    }
-                    const copy = base.cloneNode(true);
-                    copy.id = id;
-                    copy.classList.add(kind === "out" ? "marker-accent" : "marker-strong");
-                    base.after(copy);
-                }
-                edge.setAttribute("marker-end", `url(#${id})`);
-            }
-
-            function highlight(id) {
-                if (!graph) {
+                const time = job.length ? Math.min(1, (now - job.start) / job.length) : 1;
+                job.shown = Math.min(job.loaded, 0.5 - Math.cos(Math.PI * time) / 2);
+                fill(job.shown);
+                if (job.done && job.shown >= job.loaded) {
+                    $("#numbers").textContent = job.numbers;
+                    answer.dataset.state = "done";
                     return;
                 }
-                const { svg, nodes, edges } = graph;
-                svg.classList.toggle("is-focused", Boolean(id));
-                for (const [name, node] of nodes) {
-                    node.classList.toggle("is-active", name === id);
-                    node.classList.remove("is-linked");
-                }
-                for (const edge of edges) {
-                    const out = id !== null && edge.from === id;
-                    const into = id !== null && edge.to === id;
-                    edge.el.classList.toggle("is-out", out);
-                    edge.el.classList.toggle("is-in", into);
-                    edge.el.setAttribute("marker-end", `url(#${edge.el.dataset.marker})`);
-                    if (out) {
-                        nodes.get(edge.to)?.classList.add("is-linked");
-                        linkMarker(svg, edge.el, "out");
-                    }
-                    if (into) {
-                        nodes.get(edge.from)?.classList.add("is-linked");
-                        linkMarker(svg, edge.el, "in");
-                    }
-                }
-            }
+                $("#numbers").textContent = `${count(Math.round(job.shown * job.total))} of ${count(job.total)} bytes`;
+                requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+        }
 
-            function moduleButtons(ids) {
-                if (ids.length === 0) {
-                    return [make("span", "", "nothing")];
-                }
-                return ids.map((other) => {
-                    const button = make("button", "chip-link", modules[other]?.file ?? other);
-                    button.type = "button";
-                    button.addEventListener("click", () => select(other, true));
-                    return button;
-                });
+        async function send(method, path, from, why, expect) {
+            path = path.startsWith("/") ? path : `/${path}`;
+            inFlight?.abort();
+            const mine = inFlight = new AbortController();
+            const job = run = { loaded: 0, shown: 0, done: false, start: 0, length: 0, total: 0, numbers: "" };
+            origin = from;
+            form.elements.method.value = method;
+            form.elements.path.value = path;
+            for (const button of buttons) {
+                button.ariaCurrent = button === from ? "true" : null;
             }
-
-            function showInspector(id) {
-                if (!id) {
-                    inspector.innerHTML = emptyInspector;
+            place();
+            answer.hidden = false;
+            answer.dataset.state = "sending";
+            $("#line").textContent = `${method} ${path}`;
+            $("#meta").textContent = `Sending ${method} ${path}…`;
+            const box = from.getBoundingClientRect();
+            if (!wide.matches && (box.top < 0 || box.bottom > innerHeight * 0.6)) {
+                from.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+            }
+            const started = performance.now();
+            try {
+                // location.origin + path keeps "//etc/passwd" a path, not another host
+                const res = await fetch(location.origin + path, { method, cache: "no-store", signal: mine.signal });
+                const total = Number(res.headers.get("content-length")) || 0;
+                const kind = res.ok ? "ok" : "no";
+                if (String(res.status) !== expect) {
+                    why = undefined;
+                }
+                why ??= method === "HEAD" && res.ok ? "HEAD gets the same headers as GET, and no body." : WHY[res.status] ?? "";
+                // The answer takes its color as soon as the status line is in
+                answer.dataset.kind = kind;
+                $("#code").textContent = res.status;
+                $("#said").textContent = res.statusText;
+                $("#why").textContent = why;
+                $("#head").replaceChildren(...headerLines(res.headers));
+                $("#body").replaceChildren();
+                // Every row that asks the same thing remembers the answer
+                for (const button of buttons) {
+                    if (button.dataset.method === method && button.dataset.path === path) {
+                        button.dataset.got = kind;
+                        button.querySelector(".got").textContent = res.status;
+                    }
+                }
+                if (!calm.matches) {
+                    $("#code").animate([{ opacity: 0, transform: "translateY(0.12em)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: "cubic-bezier(.2, .7, .2, 1)" });
+                }
+                job.total = total;
+                lay(Math.ceil(total / PIECE));
+                fill(0);
+                job.start = performance.now();
+                job.length = calm.matches ? 0 : 300 + 1300 * size(total);
+                animate(job);
+                // Read the body as it arrives
+                const parts = [];
+                let received = 0;
+                for (const reader = res.body?.getReader(); reader;) {
+                    const { done, value } = await reader.read();
+                    if (done) {
+                        break;
+                    }
+                    parts.push(value);
+                    received += value.byteLength;
+                    job.loaded = total ? Math.min(1, received / total) : 1;
+                }
+                const ms = (performance.now() - started).toFixed(1);
+                const pieces = cells.children.length;
+                job.numbers = method === "HEAD"
+                    ? `No body. GET would send ${count(total)} bytes in ${count(pieces)} pieces · ${ms} ms`
+                    : `${count(received)} bytes in ${pieces === 1 ? "one piece" : `${count(pieces)} pieces`} · ${ms} ms`;
+                $("#body").replaceChildren(preview(new Blob(parts, { type: res.headers.get("content-type") ?? "" })));
+                $("#meta").textContent = `${method} ${path}: ${res.status} ${res.statusText}. ${why} ${job.numbers.replace(" · ", ", ")}.`;
+                job.loaded = total ? Math.min(1, received / total) : 1;
+                job.done = true;
+            } catch {
+                if (mine.signal.aborted) {
                     return;
                 }
-                const info = modules[id];
-                const layer = graph.nodes.get(id)?.dataset.layer;
-                const calls = graph.edges.filter((edge) => edge.from === id).map((edge) => edge.to);
-                const callers = graph.edges.filter((edge) => edge.to === id).map((edge) => edge.from);
-
-                const close = make("button", "button button--ghost button--sm", "Clear");
-                close.type = "button";
-                close.addEventListener("click", () => select(null));
-
-                const tableLink = make("a", "", "Table 1");
-                tableLink.href = `#mod-${id}`;
-
-                const head = make("div", "inspector__head",
-                    make("h3", "", info.path),
-                    make("span", `tag ${LAYER_CLASS[layer] ?? ""}`, LAYERS[layer] ?? ""),
-                    close);
-                const job = make("p", "", ...[...info.job.childNodes].map((node) => node.cloneNode(true)));
-                const list = make("dl", "",
-                    make("dt", "", "Functions"), make("dd", "", ...info.functions.map((name) => make("code", "", name))),
-                    make("dt", "", "Calls"), make("dd", "", ...moduleButtons(calls)),
-                    make("dt", "", "Called by"), make("dd", "", ...moduleButtons(callers)),
-                    make("dt", "", "More"), make("dd", "", tableLink));
-                inspector.replaceChildren(head, job, list);
+                run = null;
+                answer.dataset.kind = "down";
+                answer.dataset.state = "done";
+                $("#code").textContent = "";
+                $("#said").textContent = "No answer.";
+                $("#why").textContent = "Is the server still running?";
+                $("#numbers").textContent = "";
+                cells.replaceChildren();
+                $("#meta").textContent = `${method} ${path}: no answer. Is the server still running?`;
             }
+        }
 
-            function select(id, focus = false) {
-                selected = id === selected ? null : id;
-                highlight(selected);
-                showInspector(selected);
-                if (focus && selected) {
-                    graph.nodes.get(selected)?.focus();
-                }
-            }
-
-            figure.addEventListener("diagram:render", (event) => {
-                const svg = event.detail.svg;
-                const nodes = new Map();
-                for (const node of svg.querySelectorAll("g.node")) {
-                    const match = node.id.match(/-flowchart-([a-z]+)-\d+$/);
-                    if (!match || !modules[match[1]]) {
-                        continue;
-                    }
-                    const id = match[1];
-                    const layer = ["program", "handlers", "http", "network", "shared"].find((name) => node.classList.contains(name));
-                    node.dataset.module = id;
-                    node.dataset.layer = layer ?? "";
-                    node.setAttribute("tabindex", "0");
-                    node.setAttribute("role", "button");
-                    node.setAttribute("aria-label", `${modules[id].file}, ${LAYERS[layer] ?? ""} layer. Show its calls.`);
-                    node.addEventListener("click", () => select(id));
-                    node.addEventListener("keydown", (key) => {
-                        if (key.key === "Enter" || key.key === " ") {
-                            key.preventDefault();
-                            select(id);
-                        }
-                    });
-                    node.addEventListener("pointerenter", () => {
-                        if (!selected) {
-                            highlight(id);
-                        }
-                    });
-                    node.addEventListener("pointerleave", () => {
-                        if (!selected) {
-                            highlight(null);
-                        }
-                    });
-                    nodes.set(id, node);
-                }
-
-                const edges = [];
-                for (const path of svg.querySelectorAll("path.flowchart-link")) {
-                    const match = path.id.match(/-L_([a-z]+)_([a-z]+)_\d+$/);
-                    if (!match || path.classList.contains("edge-thickness-invisible")) {
-                        continue;
-                    }
-                    const marker = (path.getAttribute("marker-end") ?? "").match(/url\(#(.+)\)/);
-                    path.dataset.marker = marker ? marker[1] : "";
-                    edges.push({ el: path, from: match[1], to: match[2] });
-                }
-
-                graph = { svg, nodes, edges };
-                highlight(selected);
-                if (selected) {
-                    showInspector(selected);
-                }
+        function headerLines(headers) {
+            const names = [...headers.keys()].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+            return names.map((name) => {
+                const line = document.createElement("div");
+                const term = document.createElement("dt");
+                const value = document.createElement("dd");
+                term.textContent = name.replace(/\b\w/g, (c) => c.toUpperCase());
+                value.textContent = headers.get(name);
+                line.append(term, value);
+                return line;
             });
+        }
 
-            document.addEventListener("keydown", (event) => {
-                if (event.key === "Escape" && selected) {
-                    select(null);
-                }
-            });
-
-            // ------------------------------------------ Trace a real request
-
-            const demo = document.querySelector(".demo");
-            const pill = demo.querySelector("[data-pill]");
-            const meta = demo.querySelector("[data-meta]");
-            const log = demo.querySelector("[data-log]");
-            const head = demo.querySelector("[data-head]");
-
-            for (const button of demo.querySelectorAll("[data-trace]")) {
-                const path = new URL(button.dataset.trace, location.href).pathname;
-                button.querySelector("[data-label]").textContent = path;
-                button.addEventListener("click", async () => {
-                    try {
-                        const { res, body, ms } = await summon(path);
-                        setPill(pill, res);
-                        meta.textContent = `GET ${path} · ${number.format(body.byteLength)} bytes of body · ${ms.toFixed(1)} ms · ` +
-                            (res.ok ? "the “fopen() succeeds” branch of Figure 3 ran" : "the “fopen() fails” branch of Figure 3 ran");
-                        renderLog(log, serverLog("GET", path, res.ok));
-                        const note = res.ok
-                            ? make("span", "h-note", `(${number.format(body.byteLength)} bytes of file follow)`)
-                            : new TextDecoder().decode(body);
-                        head.replaceChildren(...headLines(res), "\n\n", note);
-                    } catch {
-                        setPill(pill, null);
-                        meta.textContent = "The server did not answer. Is it still running?";
-                    }
-                });
+        function preview(blob) {
+            if (blob.size === 0) {
+                const none = document.createElement("p");
+                none.textContent = "No body.";
+                return none;
             }
-        })();
+            if (blob.type.startsWith("image/")) {
+                URL.revokeObjectURL(imageUrl);
+                imageUrl = URL.createObjectURL(blob);
+                const image = new Image();
+                image.onload = () => image.classList.toggle("tiny", image.naturalWidth < 128);
+                image.src = imageUrl;
+                image.alt = "The image the server sent.";
+                return image;
+            }
+            const pre = document.createElement("pre");
+            blob.text().then((text) => {
+                pre.textContent = text.length > 1200 ? `${text.slice(0, 1200)}\n…` : text;
+            });
+            return pre;
+        }
+
+        const ask = (button) => send(button.dataset.method, button.dataset.path, button, button.dataset.why, button.dataset.expect);
+        for (const button of buttons) {
+            button.addEventListener("click", () => ask(button));
+        }
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            if (!wide.matches) {
+                form.elements.path.blur();
+            }
+            send(form.elements.method.value, form.elements.path.value.trim(), form);
+        });
+        // A new width needs new squares
+        function relay() {
+            if (run && cells.children.length) {
+                lay(cells.children.length);
+                fill(run.shown);
+            }
+        }
+        // Moving between one column and two takes the answer along
+        wide.addEventListener("change", () => {
+            origin ? place() : wide.matches && ask(buttons[0]);
+            relay();
+        });
+        addEventListener("resize", () => {
+            if (innerWidth !== lastWidth) {
+                lastWidth = innerWidth;
+                relay();
+            }
+        });
+        // With room for both columns, the page opens on a real answer: itself
+        if (wide.matches) {
+            ask(buttons[0]);
+        }
     </script>
 </body>
 </html>
