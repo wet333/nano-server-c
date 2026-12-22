@@ -26,23 +26,32 @@
     --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
-*,
-*::before,
-*::after {
+/* The colors of an answer: its badge, its row and its field use them */
+[data-got="ok"], [data-kind="ok"] {
+    --paint: var(--coral);
+    --on-paint: var(--ink);
+}
+
+[data-got="no"], [data-kind="no"] {
+    --paint: var(--scarlet);
+    --on-paint: var(--white);
+}
+
+[data-kind="down"] {
+    --paint: var(--ink);
+}
+
+*, *::before, *::after {
     box-sizing: border-box;
+    margin: 0;
 }
 
 body {
-    margin: 0;
     color: var(--light);
     background: var(--green);
     font: 400 1.125rem/1.6 var(--sans);
     letter-spacing: 0.01em;
     font-variant-ligatures: none;
-}
-
-h1, h2, h3, p, ol, ul, dl, dd {
-    margin: 0;
 }
 
 ol, ul {
@@ -109,7 +118,6 @@ a {
         position: sticky;
         top: 0;
         align-self: start;
-        height: 100vh;
         height: 100svh;
         overflow-y: auto;
         background: var(--ink);
@@ -117,24 +125,45 @@ a {
     }
 }
 
-/* ---- Intro ---- */
-.brand {
+/* ---- Titles, and the colored squares beside them ---- */
+.brand, h2 {
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    font-size: 1.125rem;
     font-weight: 600;
+    line-height: 1.3;
+}
+
+.brand {
     font-size: 1rem;
     line-height: 1;
     letter-spacing: 0.02em;
 }
 
-.brand::before {
+.brand::before, .legend li::before, .group h2::before {
     content: "";
-    width: 0.85rem;
-    height: 0.85rem;
+    flex: none;
+    width: 0.8rem;
+    height: 0.8rem;
     background: var(--coral);
 }
 
+.brand::before {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+.legend .legend__refused::before, .group--refuses h2::before {
+    background: var(--scarlet);
+}
+
+.legend .legend__piece::before {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--coral);
+}
+
+/* ---- Intro ---- */
 h1 {
     max-width: 11em;
     margin-top: clamp(1.75rem, 5vw, 2.75rem);
@@ -157,23 +186,6 @@ h1 {
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
-}
-
-.legend li::before {
-    content: "";
-    flex: none;
-    width: 0.8rem;
-    height: 0.8rem;
-    background: var(--coral);
-}
-
-.legend .legend__refused::before {
-    background: var(--scarlet);
-}
-
-.legend .legend__piece::before {
-    background: none;
-    box-shadow: inset 0 0 0 2px var(--coral);
 }
 
 .facts {
@@ -209,29 +221,7 @@ h1 {
     line-height: 1.35;
 }
 
-/* ---- The requests ---- */
-.group h2,
-.compose h2 {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    font-size: 1.125rem;
-    font-weight: 600;
-    line-height: 1.3;
-}
-
-.group h2::before {
-    content: "";
-    width: 0.8rem;
-    height: 0.8rem;
-    background: var(--coral);
-}
-
-.group--refuses h2::before {
-    background: var(--scarlet);
-}
-
-/* The rows run from edge to edge of their column */
+/* ---- The requests: rows that run from edge to edge of their column ---- */
 .tries {
     margin: 0.9rem calc(-1 * var(--pad)) 0;
     border-top: 1px solid var(--rule);
@@ -253,7 +243,6 @@ h1 {
     min-height: 4.25rem;
     padding: 0.8rem var(--pad);
     border: 0;
-    color: var(--light);
     background: transparent;
     text-align: left;
     cursor: pointer;
@@ -309,13 +298,8 @@ h1 {
 
 .got:not(:empty) {
     padding: 0.4rem 0.5rem;
-    color: var(--ink);
-    background: var(--coral);
-}
-
-[data-got="no"] .got:not(:empty) {
-    color: var(--white);
-    background: var(--scarlet);
+    color: var(--on-paint);
+    background: var(--paint);
 }
 
 /* On the narrowest phones the path gets the whole first line */
@@ -327,28 +311,21 @@ h1 {
     }
 }
 
-.tries button:hover,
-.tries button[aria-current] {
+/* The row on show takes the color of its answer */
+.tries button:hover, .tries button[aria-current] {
     background: var(--green-2);
 }
 
-/* The row on show takes the color of its answer */
-.tries button[aria-current][data-got="ok"] {
-    color: var(--ink);
-    background: var(--coral);
+.tries button[aria-current][data-got] {
+    color: var(--on-paint);
+    background: var(--paint);
 }
 
-.tries button[aria-current][data-got="no"] {
-    color: var(--white);
-    background: var(--scarlet);
-}
-
-.tries button[aria-current][data-got] .method,
-.tries button[aria-current][data-got] .what {
+.tries button[aria-current][data-got] :is(.method, .what) {
     color: inherit;
 }
 
-.tries button[aria-current][data-got] .got:not(:empty) {
+.tries button[aria-current] .got:not(:empty) {
     color: var(--light);
     background: var(--ink);
 }
@@ -361,13 +338,11 @@ h1 {
     margin-top: 1rem;
 }
 
-.compose select,
-.compose input {
+.compose select, .compose input {
     min-height: 3rem;
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--edge);
     border-radius: 0;
-    color: var(--light);
     background: var(--ink);
     font: 500 1rem/1.4 var(--mono);
 }
@@ -406,26 +381,20 @@ h1 {
     margin: calc(1.5rem - var(--stack)) calc(-1 * var(--pad)) 0;
 }
 
+/* Under its row the request is right above, so it isn't repeated */
+.tries .line, .code:empty, .numbers:empty, [data-kind="down"] .data {
+    display: none;
+}
+
 .sign {
     display: grid;
     padding: clamp(1.5rem, 6cqi, 3.5rem) var(--pad) clamp(1.75rem, 6cqi, 3.5rem);
-    color: var(--light);
-    background: var(--green-2);
+    color: var(--on-paint, var(--light));
+    background: var(--paint, var(--green-2));
     transition: background-color 0.45s var(--ease), color 0.45s var(--ease);
 }
 
-.answer[data-kind="ok"] .sign {
-    color: var(--ink);
-    background: var(--coral);
-}
-
-.answer[data-kind="no"] .sign {
-    color: var(--white);
-    background: var(--scarlet);
-}
-
-.answer[data-kind="down"] .sign {
-    background: var(--ink);
+[data-kind="down"] .sign {
     outline: 2px dashed var(--edge);
     outline-offset: -0.75rem;
 }
@@ -433,11 +402,6 @@ h1 {
 .line {
     font: 500 1rem/1.4 var(--mono);
     overflow-wrap: anywhere;
-}
-
-/* Under its row the request is right above, so it isn't repeated */
-.tries .line {
-    display: none;
 }
 
 .code {
@@ -453,10 +417,6 @@ h1 {
 
 .field .code {
     font-size: clamp(4.5rem, min(20cqi, 19vh), 11rem);
-}
-
-.code:empty {
-    display: none;
 }
 
 .said {
@@ -475,17 +435,17 @@ h1 {
     margin-top: 1.75rem;
 }
 
+/* The script picks --side and --gap, so that every square fits in max-height */
 .cells {
     display: grid;
-    grid-template-columns: repeat(auto-fill, var(--side, 12px));
-    gap: var(--gap, 3px);
+    grid-template-columns: repeat(auto-fill, var(--side));
+    gap: var(--gap);
     max-height: 9rem;
 }
 
 .cells i {
-    width: var(--side, 12px);
-    height: var(--side, 12px);
-    box-shadow: inset 0 0 0 max(1px, calc(var(--side, 12px) / 9)) color-mix(in srgb, currentColor 45%, transparent);
+    height: var(--side);
+    box-shadow: inset 0 0 0 max(1px, calc(var(--side) / 9)) color-mix(in srgb, currentColor 45%, transparent);
 }
 
 .cells i.on {
@@ -499,19 +459,11 @@ h1 {
     font-variant-numeric: tabular-nums;
 }
 
-.numbers:empty {
-    display: none;
-}
-
 .data {
     display: grid;
     gap: 2rem;
     padding: clamp(1.5rem, 5cqi, 2.75rem) var(--pad) clamp(2rem, 6cqi, 3.5rem);
     background: var(--ink);
-}
-
-.answer[data-kind="down"] .data {
-    display: none;
 }
 
 .data h3 {
@@ -522,23 +474,22 @@ h1 {
     line-height: 1.3;
 }
 
+/* One header to a line, as the server writes them */
 .headers {
     font: 0.875rem/1.65 var(--mono);
 }
 
-/* One header to a line, as the server writes them */
 .headers div {
     padding-left: 2ch;
     text-indent: -2ch;
     overflow-wrap: anywhere;
 }
 
-.headers dt,
-.headers dd {
+.headers dt, .headers dd {
     display: inline;
 }
 
-.headers dt {
+.headers dt, .body p {
     color: var(--muted);
 }
 
@@ -548,7 +499,6 @@ h1 {
 
 .body pre {
     max-height: 22rem;
-    margin: 0;
     overflow: auto;
     font-size: 0.875rem;
     line-height: 1.6;
@@ -568,15 +518,16 @@ h1 {
     image-rendering: pixelated;
 }
 
-.body p {
-    color: var(--muted);
-}
-
 @container (min-width: 40rem) {
     .sign {
         grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
         column-gap: clamp(2rem, 6cqi, 4.5rem);
         align-items: start;
+    }
+
+    .data {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: clamp(2rem, 6cqi, 4.5rem);
     }
 
     .line {
@@ -593,11 +544,6 @@ h1 {
 
     .cells {
         max-height: clamp(7rem, 30vh, 17rem);
-    }
-
-    .data {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        column-gap: clamp(2rem, 6cqi, 4.5rem);
     }
 }
 
@@ -616,11 +562,7 @@ footer code {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
+    * {
         transition: none !important;
-        animation: none !important;
-        scroll-behavior: auto !important;
     }
 }

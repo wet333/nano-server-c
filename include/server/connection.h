@@ -1,9 +1,5 @@
-#ifndef SERVER_CONNECTION_H
-#define SERVER_CONNECTION_H
+#pragma once
 
-// Serves one client: receives its request, parses and logs it, asks the router
-// for the response and sends it. The only module that reads from or writes to
-// the client socket. Doesn't close `client_fd`: the code that accepted it does.
+// Serves one client: receives its request, asks the router for the response,
+// sends it and logs one line. Doesn't close `client_fd`.
 void connection_handle(int client_fd);
-
-#endif

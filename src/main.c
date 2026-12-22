@@ -1,69 +1,61 @@
 #include <errno.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "config.h"
-#include "net/tcp_server.h"
+#include "net/tcp.h"
 #include "server/connection.h"
-#include "signals.h"
 #include "util/log.h"
 
-// Checks that DOCUMENT_ROOT is a folder and logs its absolute path. Without
-// this check, a typo in DOCUMENT_ROOT would only show up as a 404 for every
-// request. Returns 0, or -1 after logging why.
-static int check_document_root(void) {
-    char absolute_path[PATH_MAX];
-    struct stat info;
+// volatile sig_atomic_t is the only type that a signal handler can write safely
+static volatile sig_atomic_t stop_requested = 0;
 
-    if (realpath(DOCUMENT_ROOT, absolute_path) == NULL || stat(absolute_path, &info) != 0) {
-        log_error("Can't serve files from %s: %s", DOCUMENT_ROOT, strerror(errno));
-        return -1;
-    }
-    if (!S_ISDIR(info.st_mode)) {
-        log_error("Can't serve files from %s: %s", DOCUMENT_ROOT, strerror(ENOTDIR));
-        return -1;
-    }
-
-    log_info("Serving files from %s", absolute_path);
-    return 0;
+static void request_stop(int signal_number) {
+    (void)signal_number;
+    stop_requested = 1;
 }
 
 int main(void) {
-    signals_setup();
+    // Ctrl+C and `kill` ask for a clean stop. No SA_RESTART: the signal must
+    // interrupt a blocked accept(), so that the main loop sees the request.
+    struct sigaction stop = { .sa_handler = request_stop };
+    sigaction(SIGINT, &stop, NULL);
+    sigaction(SIGTERM, &stop, NULL);
+    // A client that disconnects makes send() fail instead of killing the server
+    signal(SIGPIPE, SIG_IGN);
 
-    if (check_document_root() != 0) {
+    // The final '/' makes access() fail if the root isn't a folder
+    char root[PATH_MAX];
+    if (realpath(DOCUMENT_ROOT, root) == NULL || access(DOCUMENT_ROOT "/", F_OK) != 0) {
+        log_error("Can't serve files from %s: %s", DOCUMENT_ROOT, strerror(errno));
         return EXIT_FAILURE;
     }
+    log_info("Serving files from %s", root);
 
-    TcpServer server;
-    if (tcp_server_open(&server, SERVER_PORT, LISTEN_BACKLOG) != 0) {
+    int server_fd = tcp_listen(SERVER_PORT, LISTEN_BACKLOG);
+    if (server_fd < 0) {
         log_error("Can't listen on port %d: %s", SERVER_PORT, strerror(errno));
         return EXIT_FAILURE;
     }
     log_info("Listening on http://localhost:%d", SERVER_PORT);
 
     // One client at a time: accept, answer, close, repeat
-    while (!signals_stop_requested()) {
-        int client_fd = tcp_server_accept(&server);
-        if (client_fd < 0) {
-            // EINTR: Ctrl+C interrupted the wait. Not an error: the loop
-            // checks the stop flag again.
-            if (errno != EINTR) {
-                log_error("Can't accept a connection: %s", strerror(errno));
-            }
-            continue;
+    while (!stop_requested) {
+        int client_fd = accept(server_fd, NULL, NULL);
+        if (client_fd >= 0) {
+            connection_handle(client_fd);
+            close(client_fd);
+        } else if (errno != EINTR) { // EINTR: Ctrl+C interrupted the wait
+            log_error("Can't accept a connection: %s", strerror(errno));
         }
-
-        connection_handle(client_fd);
-        close(client_fd);
     }
 
     log_info("Shutting down");
-    tcp_server_close(&server);
+    close(server_fd);
     log_info("Server stopped");
-
     return EXIT_SUCCESS;
 }

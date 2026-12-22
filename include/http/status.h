@@ -1,5 +1,4 @@
-#ifndef HTTP_STATUS_H
-#define HTTP_STATUS_H
+#pragma once
 
 typedef enum {
     HTTP_STATUS_OK = 200,
@@ -15,5 +14,3 @@ typedef enum {
 
 // Returns the reason phrase of the status line, such as "Not Found".
 const char *http_status_reason(HttpStatus status);
-
-#endif

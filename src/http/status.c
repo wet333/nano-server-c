@@ -1,8 +1,7 @@
 #include "http/status.h"
 
 const char *http_status_reason(HttpStatus status) {
-    // No default case: the compiler warns (-Wswitch) when a status is added
-    // to the enum but not here
+    // No default case, so the compiler warns when a status has no phrase here
     switch (status) {
         case HTTP_STATUS_OK:                 return "OK";
         case HTTP_STATUS_CREATED:            return "Created";
@@ -14,6 +13,5 @@ const char *http_status_reason(HttpStatus status) {
         case HTTP_STATUS_INTERNAL_ERROR:     return "Internal Server Error";
         case HTTP_STATUS_NOT_IMPLEMENTED:    return "Not Implemented";
     }
-
     return "Unknown";
 }

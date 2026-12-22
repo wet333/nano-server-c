@@ -21,7 +21,7 @@
                     <li class="legend__piece">Each square: one 4 KB piece of the answer.</li>
                 </ul>
                 <dl class="facts">
-                    <div><dt>826</dt><dd>lines of C</dd></div>
+                    <div><dt>448</dt><dd>lines of C</dd></div>
                     <div><dt>0</dt><dd>dependencies</dd></div>
                     <div><dt>1</dt><dd>client at a time</dd></div>
                     <div><dt>4 KB</dt><dd>sent at a time</dd></div>
@@ -108,7 +108,6 @@
     <script>
         const $ = (selector) => document.querySelector(selector);
         const form = $("#compose");
-        const field = $("#field");
         const answer = $("#answer");
         const cells = $("#cells");
         const buttons = [...document.querySelectorAll("[data-path]")];
@@ -127,25 +126,38 @@
         // The server reads a file and sends it 4 KB at a time (FILE_CHUNK_SIZE)
         const PIECE = 4096;
         const count = (n) => n.toLocaleString("en");
-        // 0 for an empty answer, 1 for 2 MB or more
-        const size = (bytes) => Math.min(1, Math.log10(1 + bytes) / 6.3);
-        let run = null;
-        let origin = null;
-        let inFlight = null;
+        let run = null; // the request on show
+        let origin = null; // the row or the form that sent it
         let imageUrl = null;
-        let lastWidth = innerWidth;
 
-        // On a wide screen the answer has its own column; on a narrow one it opens under the request
+        // show({ code: 200 }) writes 200 in #code
+        function show(texts) {
+            for (const [id, text] of Object.entries(texts)) {
+                $(`#${id}`).textContent = text;
+            }
+        }
+
+        function make(tag, ...content) {
+            const element = document.createElement(tag);
+            element.append(...content);
+            return element;
+        }
+
+        // On a wide screen the answer has its own column, and the page opens on a real one: itself.
+        // On a narrow one it opens under the request.
         function place() {
             if (origin) {
-                wide.matches ? field.append(answer) : origin.after(answer);
+                wide.matches ? $("#field").append(answer) : origin.after(answer);
+                lay(cells.children.length);
+            } else if (wide.matches) {
+                ask(buttons[0]);
             }
         }
 
         // One square for each 4 KB piece, as big as the room allows
         function lay(pieces) {
             const width = cells.clientWidth;
-            const room = parseFloat(getComputedStyle(cells).maxHeight) || 144;
+            const room = parseFloat(getComputedStyle(cells).maxHeight);
             let side = 40;
             let gap = 8;
             for (; side > 6; side--) {
@@ -158,51 +170,45 @@
             cells.style.setProperty("--side", `${side}px`);
             cells.style.setProperty("--gap", `${gap}px`);
             if (cells.children.length !== pieces) {
-                cells.replaceChildren(...Array.from({ length: pieces }, () => document.createElement("i")));
+                cells.replaceChildren(...Array.from({ length: pieces }, () => make("i")));
             }
         }
 
-        function fill(shown) {
-            const on = Math.ceil(shown * cells.children.length - 1e-6);
-            [...cells.children].forEach((cell, i) => cell.classList.toggle("on", i < on));
-        }
-
         // The squares fill as the bytes arrive, never ahead of them
-        function animate(job) {
-            const frame = (now) => {
+        function animate(job, total) {
+            const start = performance.now();
+            // From 0.3 s for an empty answer to 1.6 s for 2 MB or more
+            const length = 300 + 1300 * Math.min(1, Math.log10(1 + total) / 6.3);
+            requestAnimationFrame(function frame(now) {
                 if (job !== run) {
                     return;
                 }
-                const time = job.length ? Math.min(1, (now - job.start) / job.length) : 1;
-                job.shown = Math.min(job.loaded, 0.5 - Math.cos(Math.PI * time) / 2);
-                fill(job.shown);
-                if (job.done && job.shown >= job.loaded) {
-                    $("#numbers").textContent = job.numbers;
-                    answer.dataset.state = "done";
-                    return;
+                const time = calm.matches ? 1 : Math.min(1, (now - start) / length);
+                const shown = Math.min(job.loaded, 0.5 - Math.cos(Math.PI * time) / 2);
+                const on = Math.ceil(shown * cells.children.length - 1e-6);
+                [...cells.children].forEach((cell, i) => cell.classList.toggle("on", i < on));
+                if (job.numbers && shown >= job.loaded) {
+                    show({ numbers: job.numbers });
+                } else {
+                    show({ numbers: `${count(Math.round(shown * total))} of ${count(total)} bytes` });
+                    requestAnimationFrame(frame);
                 }
-                $("#numbers").textContent = `${count(Math.round(job.shown * job.total))} of ${count(job.total)} bytes`;
-                requestAnimationFrame(frame);
-            };
-            requestAnimationFrame(frame);
+            });
         }
 
-        async function send(method, path, from, why, expect) {
+        async function send(method, path, from) {
             path = path.startsWith("/") ? path : `/${path}`;
-            inFlight?.abort();
-            const mine = inFlight = new AbortController();
-            const job = run = { loaded: 0, shown: 0, done: false, start: 0, length: 0, total: 0, numbers: "" };
+            run?.controller.abort();
+            const job = run = { controller: new AbortController(), loaded: 0, numbers: "" };
             origin = from;
             form.elements.method.value = method;
             form.elements.path.value = path;
             for (const button of buttons) {
                 button.ariaCurrent = button === from ? "true" : null;
             }
-            place();
             answer.hidden = false;
-            answer.dataset.state = "sending";
-            $("#line").textContent = `${method} ${path}`;
-            $("#meta").textContent = `Sending ${method} ${path}…`;
+            place();
+            show({ line: `${method} ${path}`, meta: `Sending ${method} ${path}…` });
             const box = from.getBoundingClientRect();
             if (!wide.matches && (box.top < 0 || box.bottom > innerHeight * 0.6)) {
                 from.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
@@ -210,91 +216,67 @@
             const started = performance.now();
             try {
                 // location.origin + path keeps "//etc/passwd" a path, not another host
-                const res = await fetch(location.origin + path, { method, cache: "no-store", signal: mine.signal });
-                const total = Number(res.headers.get("content-length")) || 0;
-                const kind = res.ok ? "ok" : "no";
-                if (String(res.status) !== expect) {
-                    why = undefined;
-                }
-                why ??= method === "HEAD" && res.ok ? "HEAD gets the same headers as GET, and no body." : WHY[res.status] ?? "";
+                const res = await fetch(location.origin + path, { method, cache: "no-store", signal: job.controller.signal });
+                const total = Number(res.headers.get("content-length"));
+                const why = String(res.status) === from.dataset.expect ? from.dataset.why
+                    : method === "HEAD" && res.ok ? "HEAD gets the same headers as GET, and no body."
+                    : WHY[res.status] ?? "";
                 // The answer takes its color as soon as the status line is in
-                answer.dataset.kind = kind;
-                $("#code").textContent = res.status;
-                $("#said").textContent = res.statusText;
-                $("#why").textContent = why;
+                answer.dataset.kind = res.ok ? "ok" : "no";
+                show({ code: res.status, said: res.statusText, why, body: "" });
                 $("#head").replaceChildren(...headerLines(res.headers));
-                $("#body").replaceChildren();
                 // Every row that asks the same thing remembers the answer
                 for (const button of buttons) {
                     if (button.dataset.method === method && button.dataset.path === path) {
-                        button.dataset.got = kind;
+                        button.dataset.got = answer.dataset.kind;
                         button.querySelector(".got").textContent = res.status;
                     }
                 }
                 if (!calm.matches) {
                     $("#code").animate([{ opacity: 0, transform: "translateY(0.12em)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: "cubic-bezier(.2, .7, .2, 1)" });
                 }
-                job.total = total;
-                lay(Math.ceil(total / PIECE));
-                fill(0);
-                job.start = performance.now();
-                job.length = calm.matches ? 0 : 300 + 1300 * size(total);
-                animate(job);
+                const pieces = Math.ceil(total / PIECE);
+                cells.replaceChildren();
+                lay(pieces);
+                animate(job, total);
                 // Read the body as it arrives
+                const reader = res.body?.getReader();
                 const parts = [];
                 let received = 0;
-                for (const reader = res.body?.getReader(); reader;) {
-                    const { done, value } = await reader.read();
-                    if (done) {
-                        break;
-                    }
-                    parts.push(value);
-                    received += value.byteLength;
-                    job.loaded = total ? Math.min(1, received / total) : 1;
+                for (let read; (read = await reader?.read())?.done === false;) {
+                    parts.push(read.value);
+                    received += read.value.byteLength;
+                    job.loaded = Math.min(1, received / total);
                 }
                 const ms = (performance.now() - started).toFixed(1);
-                const pieces = cells.children.length;
                 job.numbers = method === "HEAD"
                     ? `No body. GET would send ${count(total)} bytes in ${count(pieces)} pieces · ${ms} ms`
                     : `${count(received)} bytes in ${pieces === 1 ? "one piece" : `${count(pieces)} pieces`} · ${ms} ms`;
                 $("#body").replaceChildren(preview(new Blob(parts, { type: res.headers.get("content-type") ?? "" })));
-                $("#meta").textContent = `${method} ${path}: ${res.status} ${res.statusText}. ${why} ${job.numbers.replace(" · ", ", ")}.`;
-                job.loaded = total ? Math.min(1, received / total) : 1;
-                job.done = true;
+                show({ meta: `${method} ${path}: ${res.status} ${res.statusText}. ${why} ${job.numbers.replace(" · ", ", ")}.` });
             } catch {
-                if (mine.signal.aborted) {
+                if (job !== run) {
                     return;
                 }
                 run = null;
                 answer.dataset.kind = "down";
-                answer.dataset.state = "done";
-                $("#code").textContent = "";
-                $("#said").textContent = "No answer.";
-                $("#why").textContent = "Is the server still running?";
-                $("#numbers").textContent = "";
                 cells.replaceChildren();
-                $("#meta").textContent = `${method} ${path}: no answer. Is the server still running?`;
+                show({
+                    code: "", said: "No answer.", why: "Is the server still running?", numbers: "",
+                    meta: `${method} ${path}: no answer. Is the server still running?`,
+                });
             }
         }
 
         function headerLines(headers) {
-            const names = [...headers.keys()].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
-            return names.map((name) => {
-                const line = document.createElement("div");
-                const term = document.createElement("dt");
-                const value = document.createElement("dd");
-                term.textContent = name.replace(/\b\w/g, (c) => c.toUpperCase());
-                value.textContent = headers.get(name);
-                line.append(term, value);
-                return line;
-            });
+            const rank = (name) => ORDER.indexOf(name) + 1 || 99;
+            return [...headers].sort(([a], [b]) => rank(a) - rank(b)).map(([name, value]) =>
+                make("div", make("dt", name.replace(/\b\w/g, (c) => c.toUpperCase())), make("dd", value)));
         }
 
         function preview(blob) {
             if (blob.size === 0) {
-                const none = document.createElement("p");
-                none.textContent = "No body.";
-                return none;
+                return make("p", "No body.");
             }
             if (blob.type.startsWith("image/")) {
                 URL.revokeObjectURL(imageUrl);
@@ -305,14 +287,14 @@
                 image.alt = "The image the server sent.";
                 return image;
             }
-            const pre = document.createElement("pre");
+            const pre = make("pre");
             blob.text().then((text) => {
                 pre.textContent = text.length > 1200 ? `${text.slice(0, 1200)}\n…` : text;
             });
             return pre;
         }
 
-        const ask = (button) => send(button.dataset.method, button.dataset.path, button, button.dataset.why, button.dataset.expect);
+        const ask = (button) => send(button.dataset.method, button.dataset.path, button);
         for (const button of buttons) {
             button.addEventListener("click", () => ask(button));
         }
@@ -323,28 +305,10 @@
             }
             send(form.elements.method.value, form.elements.path.value.trim(), form);
         });
-        // A new width needs new squares
-        function relay() {
-            if (run && cells.children.length) {
-                lay(cells.children.length);
-                fill(run.shown);
-            }
-        }
-        // Moving between one column and two takes the answer along
-        wide.addEventListener("change", () => {
-            origin ? place() : wide.matches && ask(buttons[0]);
-            relay();
-        });
-        addEventListener("resize", () => {
-            if (innerWidth !== lastWidth) {
-                lastWidth = innerWidth;
-                relay();
-            }
-        });
-        // With room for both columns, the page opens on a real answer: itself
-        if (wide.matches) {
-            ask(buttons[0]);
-        }
+        // Another size needs other squares; crossing 60rem also moves the answer
+        addEventListener("resize", () => lay(cells.children.length));
+        wide.addEventListener("change", place);
+        place();
     </script>
 </body>
 </html>

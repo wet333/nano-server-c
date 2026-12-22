@@ -4,7 +4,7 @@ A small web server, written from scratch in C.
 
 - It serves static files over HTTP/1.1.
 - It uses only the C standard library and POSIX sockets. It has no other dependencies.
-- It is under 1,200 lines of C, comments included.
+- It is about 600 lines of C, comments included.
 - It is a learning project. Do not use it in production.
 
 ## Contents
@@ -164,14 +164,14 @@ There is no test library. [tests/test.h](tests/test.h) has three small macros.
 Each program prints one line:
 
 ```text
-tests/test_connection.c: 18 checks, 0 failed
-tests/test_log.c: 6 checks, 0 failed
-tests/test_method.c: 22 checks, 0 failed
-tests/test_mime.c: 19 checks, 0 failed
-tests/test_request.c: 44 checks, 0 failed
-tests/test_response.c: 25 checks, 0 failed
-tests/test_router.c: 34 checks, 0 failed
-tests/test_static_files.c: 102 checks, 0 failed
+tests/test_connection.c: 19 checks, 0 failed
+tests/test_log.c: 12 checks, 0 failed
+tests/test_method.c: 24 checks, 0 failed
+tests/test_mime.c: 14 checks, 0 failed
+tests/test_request.c: 45 checks, 0 failed
+tests/test_response.c: 13 checks, 0 failed
+tests/test_router.c: 38 checks, 0 failed
+tests/test_static_files.c: 120 checks, 0 failed
 tests/test_status.c: 14 checks, 0 failed
 Todos los tests pasaron
 ```
@@ -225,16 +225,16 @@ flowchart TD
 
 One request goes through eight steps:
 
-1. **Start.** `main()` checks that the document root is a folder. Then `tcp_server_open()` creates an IPv4 TCP socket. It binds the socket to port 8080, on all network interfaces, and starts to listen.
-2. **Accept.** The main loop in `main.c` waits in `tcp_server_accept()`. It handles one client at a time.
-3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket. Then `http_request_parse()` reads the first line of the request. It puts the method and the path in an `HttpRequest` struct.
+1. **Start.** `main()` checks that the document root is a folder. Then `tcp_listen()` creates an IPv4 TCP socket. It binds the socket to port 8080, on all network interfaces, and starts to listen.
+2. **Accept.** The main loop in `main.c` waits in `accept()`. It handles one client at a time.
+3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket. Then `http_request_parse()` reads the first line of the request. It returns the method and the path in an `HttpRequest` struct.
 4. **Route.** `router_handle()` looks up the method and the path in its route table.
    - `GET` and `HEAD` go to the static files handler, for any path.
    - Other known methods get `405 Method Not Allowed`.
    - Unknown methods get `501 Not Implemented`.
 5. **Find the file.** The server removes the first `/` of the path. Then it joins the path to the document root. For example, `/samples/info.json` becomes `./samples/info.json`.
-6. **Build the response.** The handler, `static_files_handle()`, opens the file once. It fills an `HttpResponse` struct with the status, the headers and the open file.
-   - If the file can't be opened, or is a folder, the handler fills a 404 response instead.
+6. **Build the response.** The handler, `static_files_handle()`, opens the file once. It returns an `HttpResponse` struct with the status, the headers and the open file.
+   - If the file can't be opened, or is a folder, the handler returns a 404 response instead.
    - The handler never touches the socket.
 7. **Send.** `connection_handle()` sends the status line and the headers. Then it sends the file in 4 KB chunks, and closes the file. For `HEAD`, it sends no body.
 8. **Log and close.** `connection_handle()` logs one line: the method, the path and the status. Then `main.c` closes the connection (`Connection: close`), and waits for the next client.
@@ -282,7 +282,7 @@ The route table in `src/server/router.c` decides.
 | `Content-Length` | ✅ Yes | The size of the file, in bytes. |
 | `Connection: close` | ✅ Yes | One request per connection. No keep-alive. |
 | `Server` | ✅ Yes | `AWetServerV1.0`. Set in `include/config.h`. |
-| Custom headers | ✅ Yes | Up to 20 per response, with `http_response_add_header()`. |
+| Custom headers | ✅ Yes | Up to 4 KB per response, with `http_response_add_header()`. |
 | `HEAD` without a body | ✅ Yes | The same head as `GET`, with `Content-Length`. No body. |
 | `Allow` | ✅ Yes | Sent with every `405` response. |
 | Chunked transfer encoding | ❌ No | See the note below. |
@@ -327,14 +327,7 @@ All the MIME code is in [src/http/mime.c](src/http/mime.c).
 #### Add a new extension
 
 1. Open [src/http/mime.c](src/http/mime.c).
-2. Add a row to the `EXTENSIONS` table.
-
-Is the MIME type itself new? Then also do these steps:
-
-3. Add a value to the `MimeType` enum, in [include/http/mime.h](include/http/mime.h).
-4. Add its string to `mime_type_string()`.
-
-If you forget step 4, the compiler warns you.
+2. Add a row to the `TYPES` table: the extension and its `Content-Type`.
 
 ### Example responses
 
@@ -417,7 +410,7 @@ Two limits belong to the HTTP code. They are in its headers, not in `config.h`.
 | Constant | Value | Meaning | File |
 | --- | --- | --- | --- |
 | `HTTP_PATH_MAX` | `4096` | The longest path | [include/http/request.h](include/http/request.h) |
-| `HTTP_RESPONSE_MAX_HEADERS` | `20` | Custom headers per response | [include/http/response.h](include/http/response.h) |
+| `HTTP_RESPONSE_HEADERS_MAX` | `4096` | Bytes of custom headers per response | [include/http/response.h](include/http/response.h) |
 
 > [!IMPORTANT]
 > Do you raise `REQUEST_MAX_BYTES`? Then raise `HTTP_PATH_MAX` too. If you forget, the build stops, and the error message tells you.
