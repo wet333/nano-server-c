@@ -6,142 +6,129 @@
 ## 1. Brief
 
 - **Subject:** The demo site served by Nano Server C, a static file server written in C.
-- **Concept:** "Color fields". Four colors, four jobs, each on a surface big enough to see. The requests sit on the green; the answer fills a field of coral when the server sends the file, or of scarlet when it refuses; the raw headers and body sit on the olive. Under the status, one square stands for each 4 KB piece the server sends, and the squares fill as the bytes arrive. The documentation lives in `README.md` and `Docs.md`.
+- **Concept:** "Pick, and it answers". A short list of requests. You press one, and the real answer of the server is there, whole, beside the list or under the row. Nothing on the page is only decoration.
 - **Audience:** Developers who build the server, open `http://localhost:8080/index.html` and want to see it work.
-- **Primary goal:** Show every feature of the server in one click each, on a page that is artistic, sophisticated and technological, with the palette used in large, meaningful planes.
-- **Voice:** Plain, short English. No Japanese words or characters. The calm is in the forms: flat color, a grid of squares, empty space.
-- **Originality level:** 4, Original.
+- **Primary goal:** Usability. The user's words: usability is the most important thing in a website, and it has to be a 10. When a prettier idea costs a tap, a scroll or a doubt, the idea loses.
+- **Voice:** Plain, short English. No Japanese words or characters.
+- **Originality level:** 2, Detailed: familiar patterns, made with care. The calm comes from few elements, one grid, thin lines and flat color.
+
+**What "usable" means here, in numbers.** Checked on a phone of 390 × 664 and 360 × 640, which is what the browser's bars leave of a real one:
+
+1. One press shows the whole answer: its row, the status, the headers and the body, with no scrolling by hand.
+2. What comes next in the list is in sight below the answer, so the next request is one press away.
+3. The row you press doesn't jump when its answer opens, even when another answer closes above it. If the answer doesn't fit below, the page then scrolls smoothly, just enough to show all of it.
+4. The answer shows as soon as it is in. No animation makes anyone wait.
+5. Everything you can press is at least 44px high and looks like it can be pressed. No text is under 14px.
 
 ## 2. Constraints
 
 - **Every byte comes from the C server.** No CDN, no web fonts, no library. The server sends only `.html`, `.htm`, `.css`, `.json` and `.png` with their real type. Anything else, `.js` included, goes out as `text/plain`, so the script is inline in `index.html`.
-- **Two files of code:** `index.html` (markup and the inline script, about 18 KB) and `styles.css` (about 12 KB). No SVG and no canvas: the squares are `<i>` elements in a CSS grid.
-- **Fonts are the visitor's own.** The stacks start with Inter Display, Inter and JetBrains Mono, and fall back to `system-ui` and `monospace`.
+- **Two files of code:** `index.html` (markup and the inline script) and `styles.css`. No SVG drawing and no canvas.
+- **Fonts are the visitor's own:** Inter and JetBrains Mono when installed, else the fonts of the system, which every visitor already reads all day.
 - **Demo files:** `samples/info.json`, `samples/chip.png` (64 × 64, 330 bytes, in the palette), `samples/notes.txt` and `samples/garden.png` (1400 × 875, 2,011,220 bytes, for the chunked sending). Don't delete them: the buttons ask for them. `image_0001.png` stays in `bin/` for `Docs.md`; the page doesn't use it.
 - **Start the server in `bin/`.** The buttons ask for absolute paths such as `/samples/info.json`.
-- **One client at a time.** The page sends one request per click and aborts the previous one, never two in parallel. On a wide screen it sends one request when it opens (`GET /index.html`), after the page and its stylesheet.
-- **The favicon is inline:** a coral square as a `data:` SVG, so the browser asks the server for nothing the visitor didn't ask for.
+- **One client at a time.** The page sends one request per press and aborts the previous one, never two in parallel. On a wide screen it sends one request when it opens (`GET /index.html`). On a phone it sends none until a press.
+- **The favicon is inline:** a coral disc as a `data:` SVG, so the browser asks the server for nothing the visitor didn't ask for.
 
 ## 3. Color tokens
 
-The palette the user chose. The page is dark only (`color-scheme: dark`). Each color has one job, and each job has a large surface:
+The palette the user chose. The page is dark only (`color-scheme: dark`). Each color has one job:
 
-- **Green** is where you ask: the page, the requests, the form.
-- **Coral** is "it sends": the answer field of a 2xx, the current row with that answer, its badge, the squares in the legend, the numbers in the facts, Send.
-- **Scarlet** is "it refuses": the answer field of a 4xx or 5xx, the current row with that answer, its badge.
-- **Olive** is the raw data: headers, body, footer, form fields, and the field when there is no answer.
+- **Green** is where you ask: the page, the list, the form.
+- **Coral** is "it sends": the result band of a 2xx, its status on the row, the disc of its group, Send.
+- **Scarlet** is "it refuses": the same places for a 4xx or 5xx.
+- **Olive** is what came over the wire: headers and body.
 
-| Token | Value | Name | Use |
-| --- | --- | --- | --- |
-| `--green` | `#002e29` | Dusky Green | Page and the request column |
-| `--green-2` | `#0b3f39` | (green, a step lighter) | A row under the pointer; a row or field still waiting for its first answer |
-| `--coral` | `#ff786b` | Coral Red | The sent field and row; methods; badges; facts; legend; Send; the brand square |
-| `--coral-2` | `#ff8f84` | (coral, lighter) | Send under the pointer |
-| `--scarlet` | `#df0a0b` | Scarlet | The refused field and row; badges; the "It refuses" and legend squares |
-| `--ink` | `#1c201b` | Deep Slate Olive | Headers and body; footer; form fields; text on coral; the badge on a current row |
-| `--light` | `#eef0ea` | (olive tint) | Text on green and olive; the focus ring |
-| `--white` | `#ffffff` | | Text on scarlet |
-| `--muted` | `#a9b3a5` | (olive tint) | The line under each request, fact labels, header names, footer |
-| `--edge` | `#6b7a6c` | (olive tint) | Edges of form fields; the dashed frame of "No answer" |
-| `--rule` | `#1d4540` | (green tint) | Hairlines between rows (decoration only) |
+| Token | Value | Use |
+| --- | --- | --- |
+| `--green` | `#002e29` | Page and list |
+| `--green-2` | `#0b3f39` | The row under the pointer or the finger, the row on show, "No answer" |
+| `--rule` | `#1d4540` | The lines between rows (decoration only) |
+| `--edge` | `#6b7a6c` | The border of a form field |
+| `--olive` | `#1c201b` | Headers and body; text on coral |
+| `--coral` | `#ff786b` | See above |
+| `--scarlet` | `#df0a0b` | See above |
+| `--light` | `#eef0ea` | Text; the focus ring |
+| `--muted` | `#a9b3a5` | The request under each name, small headings, header names, footer |
 
 Contrast, checked with the WCAG formula:
 
 | Pair | Ratio |
 | --- | --- |
-| `--light` on `--green` / on `--ink` / on `--green-2` | 12.9:1 / 14.4:1 / 10.3:1 |
-| `--muted` on `--green` / on `--ink` / on `--green-2` | 6.8:1 / 7.6:1 / 5.4:1 |
-| Coral on `--green` / on `--ink` / on `--green-2` | 5.7:1 / 6.4:1 / 4.6:1 |
-| `--ink` on coral | 6.4:1 |
+| `--light` on `--green` / on `--olive` / on `--green-2` | 12.9:1 / 14.4:1 / 10.3:1 |
+| `--muted` on `--green` / on `--olive` / on `--green-2` | 6.8:1 / 7.6:1 / 5.4:1 |
+| `--olive` on coral | 6.4:1 |
 | White on scarlet | 5.0:1 |
-| `--edge` on `--green` / on `--ink` | 3.3:1 / 3.6:1 (controls need 3:1) |
+| `--edge` on `--green` | 3.3:1 (controls need 3:1) |
 
-**Scarlet is never text.** On green and olive it reaches only 2.9:1 and 3.3:1. It is a field, a row or a badge, always with white text, which reaches 5.0:1. Text on coral is always olive; `--light` on coral would be 2.2:1.
+**Scarlet is never text.** On green and olive it reaches only 2.9:1 and 3.3:1. It is a band or a badge, always with white text. Color never says anything alone: the status number is always beside it.
 
 ## 4. Typography and spacing
 
-- **Display** (`--display`, Inter Display first, weight 300): the title (2.4–3.6rem), the facts (1.75–2.25rem) and the status number (4.5–11rem, letter spacing −0.045em, tabular figures).
-- **Sans** (`--sans`, Inter first): body text, 18px, line height 1.6, letter spacing 0.01em, no ligatures, no italics, no text in capitals. Nothing under 14px.
-- **Mono** (`--mono`, JetBrains Mono first): methods, paths, the request line, the byte numbers, headers, bodies and form fields.
-- **Layout:** one column on a phone: the intro, "It sends", "It refuses", the form, each answer opening under its request from edge to edge. From 60rem two columns: the requests at left (`minmax(26rem, 2fr)`), the answer at right (`3fr`), sticky and as tall as the window, scrolling on its own when its body is long.
-- **Inside the answer** (a size container): one column under 40rem; from 40rem the status sits left of the squares, and the headers left of the body.
-- **The status number** is `clamp(4.5rem, 26cqi, 11rem)` under a row, and `clamp(4.5rem, min(20cqi, 19vh), 11rem)` in the column, so a short window still shows the headers.
-- **Rows** run from edge to edge of their column, at least 68px high; form controls are 48px. Spacing comes from `--pad` (1.25–3rem) and `--stack` (2.75–4rem).
+- **Two weights of one voice:** the title (32px) and the status (28px; on a wide screen up to 72px, as large as its pane lets "405 Method Not Allowed" be on one line) are light, 300. Everything else is regular; only Send is semibold.
+- **Sizes:** 16px for names and sentences, 14px for requests, headers, bodies, small headings and the footer. Form fields are 16px, because an iPhone zooms in on smaller ones.
+- **Mono** is for what goes over the wire: requests, statuses on the rows, numbers, headers, bodies, form fields.
+- **One left margin** (`--pad`: 20px, 40px on a wide screen) for the title, the rows, the result, the headers and the body.
+- **Rows** are 60px high with two lines on a phone, 44px with one line on a wide screen. They run from edge to edge, with a hairline between them.
+- **Two columns from 60rem:** the list (`minmax(33rem, 2fr)`) and the answer (`3fr`), sticky and as tall as the window. Inside the answer, headers and body sit side by side when it is 44rem wide or more.
 
 ## 5. The page
 
 ```
-DESKTOP (60rem and wider)
-┌──────────── green ─────────────┬──────────────── coral (or scarlet) ───────────────┐
-│ ■ Nano Server C                │ GET /samples/garden.png                           │
-│                                │                                                   │
-│ A tiny web server,             │ 200                     ■■■■■■■■■■■■■■■■■■■■■■■   │
-│ written in C.                  │                         ■■■■■■■■■■■■■■■■■■■■■■■   │
-│ Pick a request. The server ... │ OK                      ■■■■■■■■■□□□□□□□□□□□□□□   │
-│ ■ Coral: it sends the file.    │ It reads the file 4 KB  1,204,224 of 2,011,220 B  │
-│ ■ Red: it refuses.             │ at a time and sends ...                           │
-│ □ Each square: one 4 KB piece. ├──────────────────── olive ────────────────────────┤
-│ 448     0       1       4 KB   │ Headers                    Body                   │
-│ lines   deps    client  at a   │ Content-Type: image/png    (the picture)          │
-│                                │ Content-Length: 2011220                           │
-│ ■ It sends                     │ ...                                               │
-│ GET  /index.html         200   │                                                   │
-│ GET  /samples/garden.png  →    │                         sticky, 100svh            │
-│ ...                            │                                                   │
-│ ■ It refuses  ...              │                                                   │
-│ Write your own [GET▾][/path][Send]                                                 │
-├────────────────────────────────┴───────────────────────────────────────────────────┤
-│ olive footer: Run it yourself ...                                                   │
-└─────────────────────────────────────────────────────────────────────────────────────┘
-
-PHONE
-■ Nano Server C / title / legend / facts (2 × 2)
-■ It sends
-GET  /samples/info.json        200    ← the row turns coral
-┌ coral ─────────────────────────────┐
-│ 200                                │
-│ OK  It knows .json, so ...         │
-│ ■                                  │
-│ 658 bytes in one piece · 3.7 ms    │
-├ olive ─────────────────────────────┤
-│ Headers ... Body ...               │
-└────────────────────────────────────┘
-GET  /samples/chip.png          →
+PHONE                                    WIDE (60rem and more)
+┌──────────────────────────────┐         ┌──────── green ─────────────┬──────── coral or scarlet ────────┐
+│ Nano Server C                │         │ Nano Server C              │ ✓ 200 OK                         │
+│ A tiny web server in C. ...  │         │ A tiny web server in C ... │ It knows .json, so ...           │
+│ ● Files it sends             │         │ ● Files it sends           │ 658 bytes · 3 ms                 │
+│ This page                  ⌄ │         │ This page   GET /index 200 ›├──────── olive ───────────────────┤
+│ GET /index.html              │         │ A JSON file GET /sam...   ›│ Headers          Body            │
+│ A JSON file           200  ⌃ │         │ ...                        │ Content-Type:... { "name": ...   │
+│ GET /samples/info.json       │         │ ● Requests it refuses      │ ...              First 14 of 20  │
+│┌ coral ─────────────────────┐│         │ ...                        │                  Open the file   │
+││ ✓ 200 OK                   ││         │ Your own request           │                                  │
+││ It knows .json, so ...     ││         │ [GET ▾][/path      ][Send] │                                  │
+││ 658 bytes · 3 ms           ││         └────────────────────────────┴──────────────────────────────────┘
+│├ olive ─────────────────────┤│
+││ Headers ...  Body ...      ││
+│└────────────────────────────┘│
+│ A tiny image               ⌄ │
+└──────────────────────────────┘
 ```
 
-**The signature: the answer as a field of color, and its pieces as squares.**
+- **A list and its answer.** On a phone it is an accordion: press a row and the answer opens under it, press it again and it closes, press another and the first one closes by itself. The arrow says which. On a wide screen the answer has a pane of its own that never leaves the window, and it opens on a real one, `GET /index.html`.
+- **The name first, the request second.** A person looks for "A JSON file"; a developer checks `GET /samples/info.json`. Both are on every row.
+- **The answer reads like HTTP:** the status, one sentence on why, the size and the time; then the headers in the server's order; then the body. Where no row stands right above it (the pane, the form), it starts with its request.
+- **A tick or a cross** stands before the status. Coral and scarlet are both reddish, and a first-time user may read coral as an error.
+- **The status stays on the row** after the answer closes, so you can see what you have already tried.
+- **The body is a start, not the whole file:** the image, or the first lines of the text (5 on a phone, 14 on a wide screen), one line for each line. It says how many there are, and "Open the file" opens the whole thing in a new tab; the image is part of that link. An error body is short, and is shown whole.
+- **The row holds its place.** `hold()` measures where the pressed row is, changes the page, and scrolls by the difference, so closing an answer above it doesn't move it. Then `reveal()` scrolls only as far as it takes to see the whole answer and what comes next, never pushing the row off the top. The browser's own scroll anchoring is off, because not every browser has it and two corrections would add up.
+- **A row stays in sight** (`position: sticky`) while a long answer is under it, so you can always close it. Not in a window under 22rem high, such as a phone with text at 200%, where it would take half of it.
+- **Your own request.** The path is wide enough to show `/samples/garden.png`, on a line of its own when it has to be. The page adds a missing `/`, and never replaces what you typed. The answer opens under the form and has "Close"; sent again, it keeps its height until the new body is in, so the page doesn't jump. On a wide screen the form stays at the bottom of the list, in sight in any window at least 34rem high.
+- **Waiting.** The row shows `...`, and Send says "Sending" after 0.2 s. A new press aborts the last one.
+- **No answer:** the band turns green and says "No answer. Is the server still running?".
 
-- **The field.** The answer's top block (`.sign`) takes the color of the status as soon as the status line is in, with a 0.45 s fade: coral with olive text for 2xx, scarlet with white text for anything else. The status number is set large in the display face; under it the reason phrase and why the server answered so.
-- **The squares.** `Content-Length` / 4,096, rounded up: one square for each `fread()` and `send()` of 4 KB in `send_file()`. A short JSON error body goes out in one `send()`, and shows as one square. `lay()` picks the largest square, 6–40px, whose grid fits the room (`max-height` of `.cells`): five 40px squares for this page, 492 small ones for `garden.png`.
-- **Filling.** A square fills in the text color as its bytes arrive, never ahead of them. The fill takes from 0.3 s (an empty answer) to 1.6 s (2 MB or more), on a log scale of the size, so that a local answer (2 MB in about 10 ms) can still be seen. While it fills, the line under the squares counts the bytes; then it says "2,011,220 bytes in 492 pieces · 6.1 ms".
-- **HEAD** shows the squares of the file as empty outlines, none filled, and says "No body. GET would send 2,011,220 bytes in 492 pieces".
-- **The current row** takes the color of its answer, with its badge in olive. Every row that asks the same thing shows the status in a badge (coral, or scarlet with white text); a row never asked shows `→`.
-- **The page opens on a real answer.** On a wide screen it asks for itself (`GET /index.html`), so the first screen shows a coral field, five squares and the page's own source. On a phone nothing is sent until you press a row.
-- **No answer:** the field turns olive inside a dashed frame and says "No answer. Is the server still running?"; the squares, the headers and the body are hidden.
-- **`samples/garden.png`** is a raked-garden picture in the palette, drawn by a short Python script with no libraries; a fine grain keeps the file near 2 MB on purpose.
+| Group | Name | Request | Expected | Shows |
+| --- | --- | --- | --- | --- |
+| Files it sends | This page | `GET /index.html` | 200 | `text/html`; the answer a wide screen opens on |
+| Files it sends | A JSON file | `GET /samples/info.json` | 200 | `application/json` |
+| Files it sends | A tiny image | `GET /samples/chip.png` | 200 | `image/png` |
+| Files it sends | A 2 MB image | `GET /samples/garden.png` | 200 | 2 MB sent in 492 pieces of 4 KB, and the time |
+| Files it sends | Only the headers | `HEAD /samples/garden.png` | 200 | The same head as the row above, no body |
+| Files it sends | A type it doesn't know | `GET /samples/notes.txt` | 200 | The `text/plain` fallback |
+| Requests it refuses | A missing file | `GET /missing.html` | 404 | 404 and its JSON body |
+| Requests it refuses | A file outside its folder | `GET //etc/passwd` | 404 | A path outside the folder is blocked |
+| Requests it refuses | A method it doesn't allow | `POST /index.html` | 405 | 405 and `Allow: GET, HEAD` |
+| Requests it refuses | A method it doesn't know | `BREW /index.html` | 501 | 501 for an unknown method |
 
-| Group | Button | Expected | Shows |
-| --- | --- | --- | --- |
-| It sends | `GET /index.html` | 200 | `text/html`, the page's own source; the answer the page opens on |
-| It sends | `GET /samples/info.json` | 200 | `application/json`, the body as text |
-| It sends | `GET /samples/chip.png` | 200 | `image/png`, the image shown large and sharp |
-| It sends | `GET /samples/notes.txt` | 200 | The `text/plain` fallback |
-| It sends | `GET /samples/garden.png` | 200 | 2 MB sent in 4 KB chunks: 492 squares, and the time |
-| It sends | `HEAD /samples/garden.png` | 200 | The same head as `GET`, no body: 492 empty squares |
-| It refuses | `GET /missing.html` | 404 | 404 and its JSON body |
-| It refuses | `GET //etc/passwd` | 404 | A path outside the folder is blocked |
-| It refuses | `POST /index.html` | 405 | 405 and `Allow: GET, HEAD` |
-| It refuses | `BREW /index.html` | 501 | 501 for an unknown method |
+**The script.** `send(from, method, path)` aborts the previous request and calls `fetch(location.origin + path)`, so `//etc/passwd` stays a path and doesn't become another host. When the headers are in, it writes the status, the reason and the headers, and `place()` puts the one `#answer` element in the pane (wide), under its row, or under the form. The body is read as a stream, so the size counts up when it takes a while. `mark()` sets `aria-expanded` on a phone and `aria-current` on a wide screen. The reason is the button's `data-why` only when the status equals `data-expect`; otherwise it is the line for that status in `WHY`.
 
-**The script.** `send(method, path, from)` aborts the previous request, marks the row with `aria-current`, puts the one `#answer` element in the right column (wide) or right after the row or the form (narrow), and calls `fetch(location.origin + path)`, so `//etc/passwd` stays a path and doesn't become another host. When the headers arrive it sets the color (`data-kind`: `ok`, `no`, `down`, which pick `--paint` and `--on-paint` in the CSS, as `data-got` does for a row and its badge), the status, the why line, the headers in the server's order and the badges, then lays the squares (`lay()`) and starts `animate()`; the body is read as a stream and counted. The why line is the button's `data-why` only when the status equals `data-expect`; otherwise it is the line for that status in `WHY`. The body is an image for `image/*` (small ones at 8rem, pixelated), otherwise the first 1,200 characters of text. When the window crosses 60rem the answer moves to its new place (`place()`); any change of size lays the squares again. On a phone, a row low on the screen scrolls to the top, so its answer is in view.
+**Accessibility.** Rows are real buttons with `aria-expanded`. The answer comes right after its button in reading order. `#meta` (`role="status"`) says the result in one sentence, for example "GET /samples/info.json: 200 OK. It knows .json, so it says application/json. 658 bytes · 3 ms." The focus ring is light, 2px, inside the row, and `scroll-padding` keeps the focus out from under the open row and the form. With a finger, sending your own request closes the keyboard; with a real keyboard the focus stays in the path, so you can correct it and send again. "Close" gives the focus to Send. With reduced motion nothing scrolls smoothly and nothing pulses. Without JavaScript, the list and the form are hidden, and two plain links remain.
 
-**Accessibility.** The squares are `aria-hidden`; `#meta` (`role="status"`) says the whole result in one sentence, for example "GET /samples/garden.png: 200 OK. It reads the file 4 KB at a time and sends each piece as soon as it has it. 2,011,220 bytes in 492 pieces, 6.1 ms." The column is an `<aside>` named "The answer". On a phone the answer comes right after its button in reading order. The answer adds no tab stops, except a long body, which Chrome makes focusable so it can be scrolled. Each list is named by its heading. The focus ring is light, 3px, outside controls; on rows it is drawn inside with an olive ring behind it, so it shows on green, coral and scarlet. With reduced motion there is no fade and the squares fill at once. Without JavaScript, the requests, the form and the answer column are hidden, and two plain links remain.
-
-**To add a demo,** add one `<li><button data-method data-path data-expect data-why>` to a `.tries` list, with the request in `<code><span class="method">…</span> <span class="path">…</span></code>`, a short line in `.what` and an empty `<span class="got" aria-hidden="true">`. Add a line to `WHY` only for a status the page has never shown.
+**To add a demo,** add one `<li><button type="button" data-method data-path data-expect data-why>` to a list, with a name in `.what`, the request in `<code>` and an empty `<span class="got">`. Keep the reason to one sentence that fits on two lines of a phone. Add a line to `WHY` only for a status the page has never shown.
 
 ## 6. Copy voice
 
-Plain English, with no Japanese. Facts stay exact and come from the code in `src/`. A button says the request; the line under it says what it is, in a few words. The intro speaks to the visitor; the answer speaks as the server. Short sentences, one idea each; the legend is three lines, not a paragraph. No exclamation marks. No explanation that belongs in `README.md` or `Docs.md`.
+Plain English, with no Japanese. Facts stay exact and come from the code in `src/`. A row names a thing in two to four words. The answer says in one short sentence why the server answered so. No exclamation marks, no metaphors. No explanation that belongs in `README.md` or `Docs.md`.
 
 ## 7. Decision log
 
@@ -200,6 +187,25 @@ Plain English, with no Japanese. Facts stay exact and come from the code in `src
 | 2026-12-19 | The intro has a three-line legend (coral, red, one square) and four facts as numbers in coral. The brand mark and the favicon are a coral square. | The legend is the whole key to the page. The square is the one shape of the design. |
 | 2026-12-19 | Checked by a scripted test in Chrome against the real server (95 checks): the page's opening answer, the ten requests (color, status, squares, badge), the form, a race of two clicks, a refused connection, keyboard, reduced motion, no JavaScript, the sticky column, the answer's place on a phone and when the window crosses 60rem, and no sideways scroll from 320 to 1920px wide. The ten requests also checked in Firefox. | The page is a demo of the server, so every answer it shows must be the real one, in every state. Not checked here: Safari, VoiceOver, NVDA, 200% text zoom. |
 | 2026-12-22 | The script and the CSS are shorter, with the same look and behavior. The colors of an answer are two custom properties, `--paint` and `--on-paint`, set once per kind of answer. `data-state` is gone: nothing used it. The squares are also laid again when only the height of the window changes. | Less code to read. Checked in Chrome against the previous version, state by state, from 320 to 1920px wide: the same computed styles, boxes, text and pixels. Not checked: Firefox and Safari. |
+| 2026-12-22 | Tried and rejected: "One petal for each 4 KB", level 4, archived below. Five reviews by an agent in the role of a Japanese art director. | The user had asked for a Zen, minimal, artistic refinement. The answer: strange, too much for what the page is, ugly on a phone, and very bad to use. The five reviews scored beauty, empty space, typography, color, craft and concept, and never usability. On a phone of 390 × 664 an answer was 1,043px high, its headers were never in sight, and the next request was 515px away. |
+| 2026-12-22 | **Redesign** to "Pick, and it answers", level 2. "Color fields" is archived below. An accordion on a phone, a list and a pane on a wide screen. No squares, legend, facts, animation or big number on a phone. The four colors keep their jobs. | The user: usability is the most important thing in a website, and it has to be a 10. On the same phone an answer is now 326–503px high and fits with its row and what comes next, and 6 of 10 requests are on the first screen (it was 0 of 10). |
+| 2026-12-22 | Every row says what it is first ("A JSON file"), then its request. `HEAD` comes right after the `GET` of the same file. | People look for a thing, not for a path; and the two answers are there to be compared. |
+| 2026-12-22 | A person without context, played by an agent, did eight tasks on a phone and on a laptop, and scored 7 and 8. Fixed after it: the path was cut, an own answer didn't say its request, a slow Send said nothing, the form was out of sight on a laptop, Enter lost the focus, the image wasn't a link, the open row took half of a window with large text, a row replaced what you had typed, an own answer couldn't be closed. Asked again, the same agent scored 9 and 9 and left three details: a jump of 76px when the same own request was sent again, the focus lost in a narrow window with a keyboard, and the form over a focused row at 1024px. All three are fixed and have a check; the agent didn't score the page again after that. | The list was right and the form was not. A test by tasks found it; looking at pictures of the page had not. |
+| 2026-12-22 | Checked by a scripted test in Chrome against the real server (154 checks): the ten requests by touch at 390, 360 and 320px and with a mouse at 1366px, what is in sight after each, the row that must not move, the form, a slow answer, a refused connection, two quick presses, turning the window, the keyboard, no JavaScript, text at 200%, and no sideways scroll from 320 to 2560px. The accordion also checked in Firefox. | The numbers in section 1 are the definition of usable, so they are the test. Not checked: Safari, a real phone, a screen reader, real users. |
+
+<details>
+<summary>Previous direction: "One petal for each 4 KB" (rejected 2026-12-22, never committed)</summary>
+
+Level 4. Every answer was a flower with one petal for each 4 KB piece: a fallen petal for a short JSON, a blossom of five for the page, a chrysanthemum of 492 for the 2 MB image. The headers pressed it into the paper and the body inked it; HEAD was a flower without ink. It stood on a coral or scarlet field with wood grain, drawn on a canvas by `flower.js`, with three fonts served by the server and a number of 128px. Rejected by the user: strange, too much for what the page is, ugly on a phone, very bad to use.
+
+</details>
+
+<details>
+<summary>Previous direction: "Color fields" (archived 2026-12-22)</summary>
+
+Level 4. Four colors, four jobs, each on a surface big enough to see: green where you ask, coral for "it sends", scarlet for "it refuses", olive for the raw data. The answer was a field of color with a large light number (up to 11rem) and one square for each 4 KB piece, which filled over 0.3–1.6 s as the bytes arrived; HEAD showed 492 empty squares. The intro had a three-line legend and four facts as numbers in coral; the current row took the color of its answer. The colors, their jobs and the two columns live on in the present design. Changed because on a phone the first screen showed no request at all, and an answer was up to 969px high.
+
+</details>
 
 <details>
 <summary>Previous direction: "The raked garden" (archived 2026-12-19)</summary>

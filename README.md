@@ -101,7 +101,7 @@ This deletes the `build/` folder and `bin/server`. The demo site in `bin/` stays
 
 The `bin/` folder holds a one-page demo. Open <http://localhost:8080/index.html> and press a request. The page sends a real request to the server and shows the real answer: the status, one line on why the server answered that way, the headers and the body.
 
-The answer fills a field of color: coral when the server sends the file, red when it refuses. Under the status, one square stands for each 4 KB piece the server sends, and the squares fill as the bytes arrive. On a wide screen the answer has a column of its own, and the page opens on the answer for itself, `GET /index.html`. On a phone it opens under the request you pressed.
+The result is coral when the server sends the file and red when it refuses. On a wide screen the answer is always beside the list, and the page opens on the answer for itself, `GET /index.html`. On a phone it opens under the request you press; press it again to close it. Each request keeps its last status, so you can see what you have tried.
 
 The requests come in two groups: what the server sends and what it refuses.
 
@@ -110,9 +110,9 @@ The requests come in two groups: what the server sends and what it refuses.
 | `GET /index.html` | This page, sent as `text/html` |
 | `GET /samples/info.json` | A JSON file, sent as `application/json` |
 | `GET /samples/chip.png` | A PNG image |
+| `GET /samples/garden.png` | A 2 MB image, sent in 492 chunks of 4 KB |
+| `HEAD /samples/garden.png` | The headers only, the same as for `GET`, and no body |
 | `GET /samples/notes.txt` | A type the server doesn't know, sent as `text/plain` |
-| `GET /samples/garden.png` | A 2 MB image, sent in 4 KB chunks: 492 squares |
-| `HEAD /samples/garden.png` | The headers only: 492 empty squares, because there is no body |
 | `GET /missing.html` | 404 for a file that doesn't exist |
 | `GET //etc/passwd` | 404 for a path outside the folder: the server blocks it |
 | `POST /index.html` | 405, with the `Allow` header |

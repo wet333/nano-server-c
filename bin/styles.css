@@ -1,568 +1,569 @@
-/* Nano Server C: color fields.
-   Four colors, four jobs, each on a surface big enough to see:
-     Dusky Green #002e29       where you ask: the requests and the form
-     Coral Red #ff786b         the server sends: the answer field, the squares, the Send button
-     Scarlet #df0a0b           the server refuses: the answer field
-     Deep Slate Olive #1c201b  the raw data: headers, body, footer
-   Text on coral is olive (6.4:1), text on scarlet is white (5.0:1). Scarlet is never text. */
+/* Nano Server C. Four colors, one job each:
+     Dusky Green #002e29       where you ask
+     Coral Red #ff786b         it sends
+     Scarlet #df0a0b           it refuses
+     Deep Slate Olive #1c201b  what came over the wire */
 :root {
     color-scheme: dark;
     --green: #002e29;
-    --green-2: #0b3f39;  /* a row you point at, or an answer still on its way */
+    --green-2: #0b3f39;   /* a row you touch, and the one on show */
+    --rule: #1d4540;      /* the lines between rows */
+    --edge: #6b7a6c;      /* the border of a field */
+    --olive: #1c201b;
     --coral: #ff786b;
-    --coral-2: #ff8f84;  /* the Send button under the pointer */
     --scarlet: #df0a0b;
-    --ink: #1c201b;
     --light: #eef0ea;
-    --white: #ffffff;
     --muted: #a9b3a5;
-    --edge: #6b7a6c;     /* edges of form fields: 3.2:1 or more */
-    --rule: #1d4540;     /* hairlines on the green */
-    --pad: clamp(1.25rem, 4vw, 3rem);
-    --stack: clamp(2.75rem, 6vw, 4rem);
-    --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --display: "Inter Display", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-    --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+    --sans: Inter, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --pad: 1.25rem;
 }
 
-/* The colors of an answer: its badge, its row and its field use them */
-[data-got="ok"], [data-kind="ok"] {
-    --paint: var(--coral);
-    --on-paint: var(--ink);
-}
-
-[data-got="no"], [data-kind="no"] {
-    --paint: var(--scarlet);
-    --on-paint: var(--white);
-}
-
-[data-kind="down"] {
-    --paint: var(--ink);
-}
-
-*, *::before, *::after {
+* {
     box-sizing: border-box;
     margin: 0;
 }
 
+html {
+    overflow-anchor: none; /* the script keeps the row you press in its place */
+    scroll-padding-block: 4.5rem 1rem; /* the focus never hides under the open row */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 body {
-    color: var(--light);
     background: var(--green);
-    font: 400 1.125rem/1.6 var(--sans);
-    letter-spacing: 0.01em;
-    font-variant-ligatures: none;
-}
-
-ol, ul {
-    padding: 0;
-    list-style: none;
-}
-
-code, pre {
-    font-family: var(--mono);
+    color: var(--light);
+    font: 1rem/1.5 var(--sans);
 }
 
 button, input, select {
-    font: inherit;
+    border-radius: 0;
     color: inherit;
-    letter-spacing: inherit;
+    font: inherit;
 }
 
-a {
-    color: var(--light);
-    text-underline-offset: 0.2em;
+button, select {
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
-::selection {
-    color: var(--ink);
-    background: var(--coral);
+code, pre, dl, .numbers {
+    font: 0.875rem/1.5 var(--mono);
+    font-variant-ligatures: none;
 }
 
 :focus-visible {
-    outline: 3px solid var(--light);
-    outline-offset: 3px;
+    outline: 2px solid var(--light);
+    outline-offset: 2px;
 }
 
 .sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
-    margin: -1px;
     overflow: hidden;
     clip-path: inset(50%);
-    white-space: nowrap;
 }
 
-/* ---- Layout: one column on a phone; from 60rem the answer has a column of its own ---- */
-.ask {
-    display: grid;
-    gap: var(--stack);
-    align-content: start;
-    padding: clamp(1.5rem, 4vw, 3rem) var(--pad) clamp(3rem, 8vw, 5rem);
-    container-type: inline-size;
+/* ---- Where you ask ---- */
+header, h2, .own, footer {
+    padding-inline: var(--pad);
 }
 
-.field {
-    display: none;
+header {
+    padding-block: 1.75rem 1.5rem;
 }
 
-@media (min-width: 60rem) {
-    .page {
-        display: grid;
-        grid-template-columns: minmax(26rem, 2fr) minmax(0, 3fr);
-    }
-
-    .field {
-        display: block;
-        position: sticky;
-        top: 0;
-        align-self: start;
-        height: 100svh;
-        overflow-y: auto;
-        background: var(--ink);
-        scrollbar-color: var(--edge) var(--ink);
-    }
+h1 {
+    font-size: 2rem;
+    font-weight: 300;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
 }
 
-/* ---- Titles, and the colored squares beside them ---- */
-.brand, h2 {
+header p {
+    max-width: 26rem;
+    margin-top: 0.5rem;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+
+h2 {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    font-size: 1.125rem;
-    font-weight: 600;
-    line-height: 1.3;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 500;
 }
 
-.brand {
-    font-size: 1rem;
-    line-height: 1;
-    letter-spacing: 0.02em;
-}
-
-.brand::before, .legend li::before, .group h2::before {
+/* The two colors of the answers */
+.sends::before, .refuses::before {
     content: "";
-    flex: none;
-    width: 0.8rem;
-    height: 0.8rem;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
     background: var(--coral);
 }
 
-.brand::before {
-    width: 0.85rem;
-    height: 0.85rem;
-}
-
-.legend .legend__refused::before, .group--refuses h2::before {
+.refuses::before {
     background: var(--scarlet);
 }
 
-.legend .legend__piece::before {
-    background: none;
-    box-shadow: inset 0 0 0 2px var(--coral);
+.own h2 {
+    padding-inline: 0;
 }
 
-/* ---- Intro ---- */
-h1 {
-    max-width: 11em;
-    margin-top: clamp(1.75rem, 5vw, 2.75rem);
-    font: 300 clamp(2.4rem, 1.6rem + 2.6vw, 3.6rem)/1.06 var(--display);
-    letter-spacing: -0.025em;
+.group + .group, .own {
+    margin-top: 1.5rem;
 }
 
-.lead {
-    max-width: 32rem;
-    margin-top: 1.25rem;
+ul {
+    padding: 0;
+    border-bottom: 1px solid var(--rule);
+    list-style: none;
 }
 
-.legend {
-    display: grid;
-    gap: 0.4rem;
-    margin-top: 1rem;
-}
-
-.legend li {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-}
-
-.facts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem;
-    max-width: 34rem;
-    margin-top: clamp(2rem, 4vw, 2.5rem);
-}
-
-@container (min-width: 30rem) {
-    .facts {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-}
-
-.facts div {
-    padding-top: 0.75rem;
-    border-top: 2px solid var(--rule);
-}
-
-.facts dt {
-    color: var(--coral);
-    font: 300 clamp(1.75rem, 1.4rem + 1vw, 2.25rem)/1 var(--display);
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-}
-
-.facts dd {
-    margin-top: 0.45rem;
-    color: var(--muted);
-    font-size: 0.9375rem;
-    line-height: 1.35;
-}
-
-/* ---- The requests: rows that run from edge to edge of their column ---- */
-.tries {
-    margin: 0.9rem calc(-1 * var(--pad)) 0;
+li {
     border-top: 1px solid var(--rule);
 }
 
-.tries > li {
-    border-bottom: 1px solid var(--rule);
-}
-
-.tries button {
+li button {
     display: grid;
-    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
-    grid-template-areas:
-        "method path got"
-        ".      what got";
-    align-items: baseline;
+    grid-template: "what got mark" "code got mark" / minmax(0, 1fr) auto auto;
+    align-items: center;
     column-gap: 0.75rem;
     width: 100%;
-    min-height: 4.25rem;
-    padding: 0.8rem var(--pad);
+    min-height: 3.75rem;
+    padding: 0.5rem var(--pad);
     border: 0;
-    background: transparent;
+    background: var(--green);
     text-align: left;
-    cursor: pointer;
-    scroll-margin-top: 1rem;
-    transition: background-color 0.25s var(--ease), color 0.25s var(--ease);
-}
-
-/* A light ring inside an olive one shows on the green and on the colored rows */
-.tries button:focus-visible {
-    outline-offset: -3px;
-    box-shadow: inset 0 0 0 6px var(--ink);
-}
-
-.tries code {
-    display: contents;
-}
-
-.method {
-    grid-area: method;
-    color: var(--coral);
-    font-size: 0.875rem;
-    font-weight: 700;
-}
-
-.path {
-    grid-area: path;
-    font-size: 1rem;
-    font-weight: 500;
-    overflow-wrap: anywhere;
 }
 
 .what {
     grid-area: what;
-    margin-top: 0.1rem;
+}
+
+li code {
+    grid-area: code;
     color: var(--muted);
-    font-size: 1rem;
-    line-height: 1.4;
-}
-
-.got {
-    grid-area: got;
-    align-self: center;
-    min-width: 2.75rem;
-    text-align: center;
-    font: 700 0.875rem/1 var(--mono);
-}
-
-.got:empty::before {
-    content: "→";
-    color: var(--muted);
-    font-family: var(--sans);
-}
-
-.got:not(:empty) {
-    padding: 0.4rem 0.5rem;
-    color: var(--on-paint);
-    background: var(--paint);
-}
-
-/* On the narrowest phones the path gets the whole first line */
-@container (max-width: 22rem) {
-    .tries button {
-        grid-template-areas:
-            "method path path"
-            ".      what got";
-    }
-}
-
-/* The row on show takes the color of its answer */
-.tries button:hover, .tries button[aria-current] {
-    background: var(--green-2);
-}
-
-.tries button[aria-current][data-got] {
-    color: var(--on-paint);
-    background: var(--paint);
-}
-
-.tries button[aria-current][data-got] :is(.method, .what) {
-    color: inherit;
-}
-
-.tries button[aria-current] .got:not(:empty) {
-    color: var(--light);
-    background: var(--ink);
-}
-
-/* ---- Write your own ---- */
-.compose__row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.5rem;
-    margin-top: 1rem;
-}
-
-.compose select, .compose input {
-    min-height: 3rem;
-    padding: 0.6rem 0.8rem;
-    border: 1px solid var(--edge);
-    border-radius: 0;
-    background: var(--ink);
-    font: 500 1rem/1.4 var(--mono);
-}
-
-.compose button {
-    min-height: 3rem;
-    padding: 0.6rem 1.5rem;
-    border: 0;
-    color: var(--ink);
-    background: var(--coral);
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.compose button:hover {
-    background: var(--coral-2);
-}
-
-@container (max-width: 26rem) {
-    .compose__row {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .compose button {
-        grid-column: 1 / -1;
-    }
-}
-
-/* ---- The answer: a field of color, then the raw data ---- */
-.answer {
-    container-type: inline-size;
-}
-
-/* Under the form on a phone: from edge to edge, close to the form */
-.ask > .answer {
-    margin: calc(1.5rem - var(--stack)) calc(-1 * var(--pad)) 0;
-}
-
-/* Under its row the request is right above, so it isn't repeated */
-.tries .line, .code:empty, .numbers:empty, [data-kind="down"] .data {
-    display: none;
-}
-
-.sign {
-    display: grid;
-    padding: clamp(1.5rem, 6cqi, 3.5rem) var(--pad) clamp(1.75rem, 6cqi, 3.5rem);
-    color: var(--on-paint, var(--light));
-    background: var(--paint, var(--green-2));
-    transition: background-color 0.45s var(--ease), color 0.45s var(--ease);
-}
-
-[data-kind="down"] .sign {
-    outline: 2px dashed var(--edge);
-    outline-offset: -0.75rem;
-}
-
-.line {
-    font: 500 1rem/1.4 var(--mono);
     overflow-wrap: anywhere;
 }
 
-.code {
-    margin-top: 0.9rem;
-    font: 300 clamp(4.5rem, 26cqi, 11rem)/0.85 var(--display);
-    letter-spacing: -0.045em;
-    font-variant-numeric: tabular-nums;
+/* The arrow: down, and up when the answer is open under it */
+li button::after {
+    content: "";
+    grid-area: mark;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: 0 0.125rem 0.25rem;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
 }
 
-.tries .code {
-    margin-top: 0;
+li button[aria-expanded="true"]::after {
+    margin: 0.25rem 0.125rem 0;
+    rotate: 225deg;
 }
 
-.field .code {
-    font-size: clamp(4.5rem, min(20cqi, 19vh), 11rem);
+/* The last answer of this row */
+.got {
+    grid-area: got;
+    font: 0.875rem/1.5rem var(--mono);
 }
 
-.said {
-    margin-top: 0.9rem;
-    font-size: 1.5rem;
+[data-got] .got {
+    padding-inline: 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--coral);
+    color: var(--olive);
+}
+
+[data-got="no"] .got {
+    background: var(--scarlet);
+    color: #fff;
+}
+
+@keyframes wait {
+    50% { opacity: 0.2; }
+}
+
+/* Only an answer that takes a moment shows that it is on its way */
+[aria-busy="true"] .got {
+    animation: wait 1s 0.2s infinite;
+}
+
+[aria-busy="true"] .got:empty::before {
+    content: "...";
+}
+
+li button:active, li button[aria-expanded="true"], li button[aria-current] {
+    background: var(--green-2);
+}
+
+/* The row stays in sight over a long answer, so that you can always close it */
+@media (min-height: 22rem) {
+    li button[aria-expanded="true"] {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+}
+
+li button:focus-visible {
+    outline-offset: -2px;
+}
+
+@media (hover: hover) {
+    li button:hover {
+        background: var(--green-2);
+    }
+}
+
+/* The path is wide enough to see /samples/garden.png, on a line of its own if it has to be */
+form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+form select {
+    flex: 1 0 auto;
+}
+
+form input {
+    flex: 999 1 12.5rem;
+    min-width: 0;
+}
+
+form button {
+    flex: 1 0 100%;
+}
+
+@media (min-width: 30rem) {
+    form button {
+        flex: 0 0 5.5rem;
+    }
+}
+
+form > * {
+    min-height: 3rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--edge);
+    border-radius: 0.25rem;
+    background: transparent;
+}
+
+form select, form input {
+    font: 1rem/1.5 var(--mono); /* smaller, and an iPhone zooms in */
+}
+
+form option {
+    background: var(--olive);
+}
+
+form button {
+    border: 0;
+    background: var(--coral);
+    color: var(--olive);
     font-weight: 600;
+}
+
+form[aria-busy="true"] button {
+    cursor: progress;
+}
+
+form button:active {
+    background: #e5665a;
+}
+
+footer {
+    padding-block: 2rem 2.5rem;
+    text-wrap: balance;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+}
+
+/* ---- The answer ---- */
+.answer {
+    container-type: inline-size;
+    background: var(--olive);
+}
+
+.own .answer {
+    margin: 1rem calc(-1 * var(--pad)) 0;
+}
+
+.result {
+    position: relative;
+    padding: 1rem var(--pad);
+    background: var(--coral);
+    color: var(--olive);
+}
+
+[data-kind="no"] .result {
+    background: var(--scarlet);
+    color: #fff;
+}
+
+[data-kind="down"] .result {
+    background: var(--green-2);
+    color: var(--light);
+}
+
+[data-kind="down"] .data {
+    display: none;
+}
+
+/* The request, where no row above says it */
+.asked {
+    margin-bottom: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+li .asked, #close {
+    display: none;
+}
+
+.own .asked {
+    padding-right: 3.5rem;
+}
+
+.own #close {
+    position: absolute;
+    top: 0.375rem;
+    right: 0;
+    display: block;
+    min-height: 2.75rem;
+    padding: 0 var(--pad);
+    border: 0;
+    background: none;
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+/* A tick or a cross, so that the color never has to say it alone */
+.status::before {
+    content: "";
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-right: 0.35em;
+    background:
+        linear-gradient(currentColor 0 0) center / 100% var(--line, 2px) no-repeat,
+        linear-gradient(currentColor 0 0) center / var(--line, 2px) 100% no-repeat;
+    rotate: 45deg;
+}
+
+[data-kind="ok"] .status::before {
+    width: 0.32em;
+    height: 0.62em;
+    margin: 0 0.5em 0.1em 0.15em;
+    border: solid;
+    border-width: 0 var(--line, 2px) var(--line, 2px) 0;
+    background: none;
+}
+
+.status {
+    font-size: 1.75rem;
+    font-weight: 300;
     line-height: 1.2;
+    letter-spacing: -0.01em;
 }
 
-.why {
-    max-width: 32rem;
-    margin-top: 0.4rem;
-}
-
-.pieces {
-    margin-top: 1.75rem;
-}
-
-/* The script picks --side and --gap, so that every square fits in max-height */
-.cells {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, var(--side));
-    gap: var(--gap);
-    max-height: 9rem;
-}
-
-.cells i {
-    height: var(--side);
-    box-shadow: inset 0 0 0 max(1px, calc(var(--side) / 9)) color-mix(in srgb, currentColor 45%, transparent);
-}
-
-.cells i.on {
-    background: currentColor;
-    box-shadow: none;
+#why {
+    margin-top: 0.25rem;
+    text-wrap: pretty;
 }
 
 .numbers {
-    margin-top: 0.9rem;
-    font: 500 0.9375rem/1.5 var(--mono);
-    font-variant-numeric: tabular-nums;
+    margin-top: 0.25rem;
 }
 
 .data {
     display: grid;
-    gap: 2rem;
-    padding: clamp(1.5rem, 5cqi, 2.75rem) var(--pad) clamp(2rem, 6cqi, 3.5rem);
-    background: var(--ink);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem var(--pad) 1.25rem;
 }
 
-.data h3 {
-    margin-bottom: 0.75rem;
+h3 {
+    margin-bottom: 0.25rem;
     color: var(--muted);
-    font-size: 0.9375rem;
-    font-weight: 600;
-    line-height: 1.3;
+    font-size: 0.875rem;
+    font-weight: 500;
 }
 
-/* One header to a line, as the server writes them */
-.headers {
-    font: 0.875rem/1.65 var(--mono);
-}
-
-.headers div {
+dl div {
     padding-left: 2ch;
     text-indent: -2ch;
     overflow-wrap: anywhere;
 }
 
-.headers dt, .headers dd {
+dt, dd {
     display: inline;
+    margin: 0;
 }
 
-.headers dt, .body p {
+dt {
     color: var(--muted);
 }
 
-.headers dt::after {
-    content: ": ";
+dt::after {
+    content: ":";
 }
 
-.body pre {
-    max-height: 22rem;
-    overflow: auto;
-    font-size: 0.875rem;
-    line-height: 1.6;
+pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
-.body img {
-    display: block;
-    max-width: 100%;
-    max-height: 22rem;
-    height: auto;
+/* The start of a file: one line for each line, and the link opens the rest */
+.cut {
+    overflow: hidden;
+    white-space: pre;
+    text-overflow: ellipsis;
 }
 
-.body img.tiny {
-    width: 8rem;
+#body p, #body a {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+/* The link is 44px high for a finger; the image is part of it */
+#body a {
+    display: inline-block;
+    margin-bottom: -0.75rem;
+    padding-block: 0.75rem;
+}
+
+#body a:has(img) {
+    padding-top: 0;
+    text-decoration: none;
+}
+
+#body a:has(img) span {
+    display: block;
+    margin-top: 0.75rem;
+    text-decoration: underline;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+    max-height: 9rem;
+    border-radius: 0.25rem;
+    outline: 1px solid #eef0ea26; /* a dark image still shows where it ends */
+    outline-offset: -1px;
+}
+
+.tiny {
+    width: 6rem;
     image-rendering: pixelated;
 }
 
-@container (min-width: 40rem) {
-    .sign {
-        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-        column-gap: clamp(2rem, 6cqi, 4.5rem);
-        align-items: start;
+/* ---- Wide: the requests on the left, the answer always beside them ---- */
+@media (min-width: 60rem) {
+    :root {
+        --pad: 2.5rem;
+    }
+
+    body {
+        display: grid;
+        grid-template-columns: minmax(33rem, 2fr) 3fr;
+    }
+
+    .pane {
+        position: sticky;
+        top: 0;
+        height: 100svh;
+        overflow-y: auto;
+        background: var(--olive);
+    }
+
+    li button {
+        grid-template: "what code got mark" / minmax(0, 1fr) auto 2.75rem auto;
+        min-height: 2.75rem;
+        padding-block: 0;
+    }
+
+    li button::after {
+        margin: 0;
+        rotate: -45deg;
+    }
+
+    .result {
+        padding-block: 2rem;
+    }
+
+    .group + .group ul {
+        border-bottom: 0;
+    }
+
+    .own {
+        margin-top: 0;
+        padding-block: 0.5rem 1.25rem;
+        border-top: 1px solid var(--rule);
+        background: var(--green);
+    }
+
+    /* Always at hand, also when the window is lower than the list */
+    @media (min-height: 34rem) {
+        html {
+            scroll-padding-block: 1rem 11rem;
+        }
+
+        .own {
+            position: sticky;
+            bottom: 0;
+        }
+    }
+
+    .asked {
+        margin-bottom: 1rem;
+    }
+
+    .status {
+        --line: max(2px, 0.045em);
+        font-size: clamp(1.75rem, 8cqi - 0.5rem, 4.5rem); /* the longest one fits on one line */
+        line-height: 1;
+        letter-spacing: -0.03em;
+    }
+
+    #why {
+        margin-top: 1rem;
+        font-size: 1.125rem;
     }
 
     .data {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: clamp(2rem, 6cqi, 4.5rem);
+        gap: 2.5rem;
+        padding-block: 2rem;
     }
 
-    .line {
-        grid-column: 1 / -1;
-    }
-
-    .pieces {
-        margin-top: 1.25rem;
-    }
-
-    .tries .pieces {
-        margin-top: 0.4rem;
-    }
-
-    .cells {
-        max-height: clamp(7rem, 30vh, 17rem);
+    img {
+        max-height: 24rem;
     }
 }
 
-/* ---- Footer ---- */
-footer {
-    display: grid;
-    gap: 0.5rem;
-    padding: 2.25rem var(--pad) 2.75rem;
-    color: var(--muted);
-    background: var(--ink);
-    font-size: 1rem;
-}
-
-footer code {
-    color: var(--light);
+@container (min-width: 44rem) {
+    .data {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    * {
-        transition: none !important;
+    [aria-busy="true"] .got {
+        animation: none;
     }
 }

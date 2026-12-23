@@ -3,139 +3,110 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#002e29">
     <title>Nano Server C</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23ff786b' d='M0 0h4v4H0z'/%3E%3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Ccircle fill='%23ff786b' cx='2' cy='2' r='2'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
-    <noscript><style>.group, .compose, .field { display: none; }</style></noscript>
+    <noscript><style>.group, .own, .pane { display: none; }</style></noscript>
 </head>
 <body>
-    <div class="page">
-        <main class="ask">
-            <header class="intro">
-                <p class="brand">Nano Server C</p>
-                <h1>A tiny web server, written in&nbsp;C.</h1>
-                <p class="lead">Pick a request. The server that sent you this page answers it, live.</p>
-                <ul class="legend">
-                    <li class="legend__sent">Coral: it sends the file.</li>
-                    <li class="legend__refused">Red: it refuses.</li>
-                    <li class="legend__piece">Each square: one 4 KB piece of the answer.</li>
-                </ul>
-                <dl class="facts">
-                    <div><dt>448</dt><dd>lines of C</dd></div>
-                    <div><dt>0</dt><dd>dependencies</dd></div>
-                    <div><dt>1</dt><dd>client at a time</dd></div>
-                    <div><dt>4 KB</dt><dd>sent at a time</dd></div>
-                </dl>
-            </header>
+    <main>
+        <header>
+            <h1>Nano Server C</h1>
+            <p>A tiny web server in C. Pick a request, see the answer.</p>
+        </header>
 
-            <p class="sr-only" id="meta" role="status">No request sent yet.</p>
+        <p class="sr-only" id="meta" role="status"></p>
 
-            <section class="group" aria-labelledby="sends">
-                <h2 id="sends">It sends</h2>
-                <ol class="tries">
-                    <li><button type="button" data-method="GET" data-path="/index.html" data-expect="200" data-why="This page itself. It knows .html, so it says text/html."><code><span class="method">GET</span> <span class="path">/index.html</span></code><span class="what">This page</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="GET" data-path="/samples/info.json" data-expect="200" data-why="It knows .json, so it says application/json."><code><span class="method">GET</span> <span class="path">/samples/info.json</span></code><span class="what">A JSON file</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="GET" data-path="/samples/chip.png" data-expect="200" data-why="It knows .png, so it says image/png."><code><span class="method">GET</span> <span class="path">/samples/chip.png</span></code><span class="what">A tiny PNG image</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="GET" data-path="/samples/notes.txt" data-expect="200" data-why="It knows .html, .htm, .css, .json and .png. Anything else goes out as text/plain."><code><span class="method">GET</span> <span class="path">/samples/notes.txt</span></code><span class="what">A type it doesn't know</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="GET" data-path="/samples/garden.png" data-expect="200" data-why="It reads the file 4 KB at a time and sends each piece as soon as it has it."><code><span class="method">GET</span> <span class="path">/samples/garden.png</span></code><span class="what">A 2 MB image</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="HEAD" data-path="/samples/garden.png" data-expect="200" data-why="HEAD gets the same headers as GET, and no body."><code><span class="method">HEAD</span> <span class="path">/samples/garden.png</span></code><span class="what">Only the headers</span><span class="got" aria-hidden="true"></span></button></li>
-                </ol>
-            </section>
+        <section class="group" aria-labelledby="sends">
+            <h2 class="sends" id="sends">Files it sends</h2>
+            <ul>
+                <li><button type="button" data-method="GET" data-path="/index.html" data-expect="200" data-why="This page itself. It knows .html, so it says text/html."><span class="what">This page</span><code>GET /index.html</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="GET" data-path="/samples/info.json" data-expect="200" data-why="It knows .json, so it says application/json."><span class="what">A JSON file</span><code>GET /samples/info.json</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="GET" data-path="/samples/chip.png" data-expect="200" data-why="It knows .png, so it says image/png."><span class="what">A tiny image</span><code>GET /samples/chip.png</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="GET" data-path="/samples/garden.png" data-expect="200" data-why="It reads and sends the file 4 KB at a time."><span class="what">A 2 MB image</span><code>GET /samples/garden.png</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="HEAD" data-path="/samples/garden.png" data-expect="200" data-why="HEAD gets the same headers as GET, and no body."><span class="what">Only the headers</span><code>HEAD /samples/garden.png</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="GET" data-path="/samples/notes.txt" data-expect="200" data-why="It doesn't know .txt, so it falls back to text/plain."><span class="what">A type it doesn't know</span><code>GET /samples/notes.txt</code><span class="got"></span></button></li>
+            </ul>
+        </section>
 
-            <section class="group group--refuses" aria-labelledby="refuses">
-                <h2 id="refuses">It refuses</h2>
-                <ol class="tries">
-                    <li><button type="button" data-method="GET" data-path="/missing.html" data-expect="404" data-why="There is no such file, so it answers 404 with a small JSON body."><code><span class="method">GET</span> <span class="path">/missing.html</span></code><span class="what">A file that isn't there</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="GET" data-path="//etc/passwd" data-expect="404" data-why="A path with .. or a leading // is refused, as if the file were missing."><code><span class="method">GET</span> <span class="path">//etc/passwd</span></code><span class="what">A file outside its folder</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="POST" data-path="/index.html" data-expect="405" data-why="POST is a method it knows but doesn't serve. Allow lists the ones it does."><code><span class="method">POST</span> <span class="path">/index.html</span></code><span class="what">A method it doesn't serve</span><span class="got" aria-hidden="true"></span></button></li>
-                    <li><button type="button" data-method="BREW" data-path="/index.html" data-expect="501" data-why="BREW is not a method it knows."><code><span class="method">BREW</span> <span class="path">/index.html</span></code><span class="what">A method it doesn't know</span><span class="got" aria-hidden="true"></span></button></li>
-                </ol>
-            </section>
+        <section class="group" aria-labelledby="refuses">
+            <h2 class="refuses" id="refuses">Requests it refuses</h2>
+            <ul>
+                <li><button type="button" data-method="GET" data-path="/missing.html" data-expect="404" data-why="There is no such file."><span class="what">A missing file</span><code>GET /missing.html</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="GET" data-path="//etc/passwd" data-expect="404" data-why="A path outside its folder looks like a missing file."><span class="what">A file outside its folder</span><code>GET //etc/passwd</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="POST" data-path="/index.html" data-expect="405" data-why="It knows POST, but it serves only GET and HEAD."><span class="what">A method it doesn't allow</span><code>POST /index.html</code><span class="got"></span></button></li>
+                <li><button type="button" data-method="BREW" data-path="/index.html" data-expect="501" data-why="It doesn't know BREW."><span class="what">A method it doesn't know</span><code>BREW /index.html</code><span class="got"></span></button></li>
+            </ul>
+        </section>
 
-            <form class="compose" id="compose" aria-labelledby="own">
-                <h2 id="own">Write your own</h2>
-                <div class="compose__row">
-                    <select name="method" aria-label="Method">
-                        <option>GET</option>
-                        <option>HEAD</option>
-                        <option>POST</option>
-                        <option>PUT</option>
-                        <option>DELETE</option>
-                        <option>OPTIONS</option>
-                        <option>BREW</option>
-                    </select>
-                    <input name="path" value="/index.html" aria-label="Path" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
-                    <button type="submit">Send</button>
-                </div>
+        <section class="own" aria-labelledby="own">
+            <h2 id="own">Your own request</h2>
+            <form id="form">
+                <select name="method" aria-label="Method">
+                    <option>GET</option>
+                    <option>HEAD</option>
+                    <option>POST</option>
+                    <option>PUT</option>
+                    <option>DELETE</option>
+                    <option>OPTIONS</option>
+                    <option>BREW</option>
+                </select>
+                <input name="path" value="/index.html" aria-label="Path" enterkeyhint="send" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+                <button type="submit">Send</button>
             </form>
+        </section>
 
-            <noscript><p>The requests need JavaScript. You can still open <a href="samples/info.json">info.json</a> or <a href="missing.html">missing.html</a>.</p></noscript>
-        </main>
+        <noscript><p>The requests need JavaScript. You can still open <a href="samples/info.json">info.json</a> or <a href="missing.html">missing.html</a>.</p></noscript>
 
-        <aside class="field" id="field" aria-label="The answer">
-            <div class="answer" id="answer" hidden>
-                <div class="sign">
-                    <p class="line"><code id="line"></code></p>
-                    <div class="status">
-                        <p class="code" id="code"></p>
-                        <p class="said" id="said"></p>
-                        <p class="why" id="why"></p>
-                    </div>
-                    <div class="pieces">
-                        <div class="cells" id="cells" aria-hidden="true"></div>
-                        <p class="numbers" id="numbers"></p>
-                    </div>
-                </div>
-                <div class="data">
-                    <section>
-                        <h3>Headers</h3>
-                        <dl class="headers" id="head"></dl>
-                    </section>
-                    <section>
-                        <h3>Body</h3>
-                        <div class="body" id="body"></div>
-                    </section>
-                </div>
+        <footer>448 lines of C, no dependencies, one client at a time.</footer>
+    </main>
+
+    <aside class="pane" id="pane" aria-label="The answer">
+        <div class="answer" id="answer" hidden>
+            <div class="result">
+                <p class="asked"><code id="asked"></code></p>
+                <button type="button" id="close">Close</button>
+                <p class="status"><span id="code"></span> <span id="said"></span></p>
+                <p id="why"></p>
+                <p class="numbers" id="numbers"></p>
             </div>
-        </aside>
-    </div>
-
-    <footer>
-        <p>Run it yourself: <code>make</code>, then <code>cd bin &amp;&amp; ./server</code>, then open <code>http://localhost:8080/index.html</code>.</p>
-        <p>Every byte of this page came from that server: no web fonts, no libraries, nothing from anywhere else.</p>
-    </footer>
+            <div class="data">
+                <section>
+                    <h3>Headers</h3>
+                    <dl id="head"></dl>
+                </section>
+                <section>
+                    <h3>Body</h3>
+                    <div id="body"></div>
+                </section>
+            </div>
+        </div>
+    </aside>
 
     <script>
         const $ = (selector) => document.querySelector(selector);
-        const form = $("#compose");
         const answer = $("#answer");
-        const cells = $("#cells");
-        const buttons = [...document.querySelectorAll("[data-path]")];
-        const calm = matchMedia("(prefers-reduced-motion: reduce)");
-        // Two columns: the requests on the left, the answer on the right
+        const form = $("#form");
+        const rows = [...document.querySelectorAll("[data-path]")];
+        // Wide: the answer has a pane of its own. Narrow: it opens under the row you press
         const wide = matchMedia("(min-width: 60rem)");
+        const calm = matchMedia("(prefers-reduced-motion: reduce)");
+        const PIECE = 4096; // FILE_CHUNK_SIZE in the server
         // The order the server writes its headers in; extra ones come last
         const ORDER = ["content-type", "content-length", "connection", "server"];
-        // Why it answered so, for requests you write yourself
+        // Why it answered so, for the requests you write yourself
         const WHY = {
             200: "The file is there, so it sends it.",
             404: "No file at that path, or a path outside its folder.",
-            405: "A method it knows but doesn't serve. Allow lists the ones it does.",
-            501: "Not a method it knows.",
+            405: "It knows this method, but it serves only GET and HEAD.",
+            501: "It doesn't know this method.",
         };
-        // The server reads a file and sends it 4 KB at a time (FILE_CHUNK_SIZE)
-        const PIECE = 4096;
         const count = (n) => n.toLocaleString("en");
-        let run = null; // the request on show
+        let run = null; // the request on its way, or the last one
         let origin = null; // the row or the form that sent it
+        let slow = 0; // the timer of a form that waits
         let imageUrl = null;
-
-        // show({ code: 200 }) writes 200 in #code
-        function show(texts) {
-            for (const [id, text] of Object.entries(texts)) {
-                $(`#${id}`).textContent = text;
-            }
-        }
 
         function make(tag, ...content) {
             const element = document.createElement(tag);
@@ -143,171 +114,189 @@
             return element;
         }
 
-        // On a wide screen the answer has its own column, and the page opens on a real one: itself.
-        // On a narrow one it opens under the request.
+        // Does something to the page and keeps this element where it was on the screen
+        function hold(element, change) {
+            const before = element.getBoundingClientRect().top;
+            change();
+            scrollBy(0, element.getBoundingClientRect().top - before);
+        }
+
         function place() {
-            if (origin) {
-                wide.matches ? $("#field").append(answer) : origin.after(answer);
-                lay(cells.children.length);
-            } else if (wide.matches) {
-                ask(buttons[0]);
+            if (!origin) {
+                return wide.matches && send(rows[0]);
+            }
+            const home = wide.matches ? $("#pane") : origin.parentElement;
+            if (answer.parentElement !== home || answer.hidden) {
+                hold(origin, () => {
+                    home.append(answer);
+                    answer.hidden = false;
+                });
+            }
+            mark();
+        }
+
+        function mark() {
+            for (const row of rows) {
+                const on = !answer.hidden && (wide.matches ? row === origin : row.parentElement === answer.parentElement);
+                row.ariaCurrent = on && wide.matches ? "true" : null;
+                row.ariaExpanded = wide.matches ? null : String(on);
             }
         }
 
-        // One square for each 4 KB piece, as big as the room allows
-        function lay(pieces) {
-            const width = cells.clientWidth;
-            const room = parseFloat(getComputedStyle(cells).maxHeight);
-            let side = 40;
-            let gap = 8;
-            for (; side > 6; side--) {
-                gap = Math.max(2, Math.round(side / 5));
-                const columns = Math.max(1, Math.floor((width + gap) / (side + gap)));
-                if (Math.ceil(pieces / columns) * (side + gap) - gap <= room) {
-                    break;
-                }
-            }
-            cells.style.setProperty("--side", `${side}px`);
-            cells.style.setProperty("--gap", `${gap}px`);
-            if (cells.children.length !== pieces) {
-                cells.replaceChildren(...Array.from({ length: pieces }, () => make("i")));
-            }
-        }
-
-        // The squares fill as the bytes arrive, never ahead of them
-        function animate(job, total) {
-            const start = performance.now();
-            // From 0.3 s for an empty answer to 1.6 s for 2 MB or more
-            const length = 300 + 1300 * Math.min(1, Math.log10(1 + total) / 6.3);
-            requestAnimationFrame(function frame(now) {
-                if (job !== run) {
-                    return;
-                }
-                const time = calm.matches ? 1 : Math.min(1, (now - start) / length);
-                const shown = Math.min(job.loaded, 0.5 - Math.cos(Math.PI * time) / 2);
-                const on = Math.ceil(shown * cells.children.length - 1e-6);
-                [...cells.children].forEach((cell, i) => cell.classList.toggle("on", i < on));
-                if (job.numbers && shown >= job.loaded) {
-                    show({ numbers: job.numbers });
-                } else {
-                    show({ numbers: `${count(Math.round(shown * total))} of ${count(total)} bytes` });
-                    requestAnimationFrame(frame);
-                }
-            });
-        }
-
-        async function send(method, path, from) {
-            path = path.startsWith("/") ? path : `/${path}`;
+        function close(row) {
             run?.controller.abort();
-            const job = run = { controller: new AbortController(), loaded: 0, numbers: "" };
+            hold(row, () => {
+                answer.hidden = true;
+                answer.style.minHeight = "";
+            });
+            rest();
+            mark();
+        }
+
+        // Nobody waits any more
+        function rest() {
+            clearTimeout(slow);
+            origin?.removeAttribute("aria-busy");
+            form.querySelector("button").textContent = "Send";
+        }
+
+        // On a narrow screen: moves only as far as it takes to see the whole answer and the next row
+        function reveal() {
+            const over = answer.getBoundingClientRect().bottom + 64 - innerHeight;
+            if (!wide.matches && over > 0) {
+                const room = origin.getBoundingClientRect().top;
+                scrollBy({ top: Math.min(over, room), behavior: calm.matches ? "auto" : "smooth" });
+            }
+        }
+
+        async function send(from, method = from.dataset.method, path = from.dataset.path) {
+            run?.controller.abort();
+            const job = run = { controller: new AbortController() };
+            rest();
             origin = from;
-            form.elements.method.value = method;
-            form.elements.path.value = path;
-            for (const button of buttons) {
-                button.ariaCurrent = button === from ? "true" : null;
-            }
-            answer.hidden = false;
-            place();
-            show({ line: `${method} ${path}`, meta: `Sending ${method} ${path}…` });
-            const box = from.getBoundingClientRect();
-            if (!wide.matches && (box.top < 0 || box.bottom > innerHeight * 0.6)) {
-                from.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
-            }
+            from.ariaBusy = "true";
+            slow = from === form && setTimeout(() => { form.querySelector("button").textContent = "Sending"; }, 200);
             const started = performance.now();
             try {
                 // location.origin + path keeps "//etc/passwd" a path, not another host
                 const res = await fetch(location.origin + path, { method, cache: "no-store", signal: job.controller.signal });
                 const total = Number(res.headers.get("content-length"));
-                const why = String(res.status) === from.dataset.expect ? from.dataset.why
-                    : method === "HEAD" && res.ok ? "HEAD gets the same headers as GET, and no body."
-                    : WHY[res.status] ?? "";
-                // The answer takes its color as soon as the status line is in
-                answer.dataset.kind = res.ok ? "ok" : "no";
-                show({ code: res.status, said: res.statusText, why, body: "" });
-                $("#head").replaceChildren(...headerLines(res.headers));
-                // Every row that asks the same thing remembers the answer
-                for (const button of buttons) {
-                    if (button.dataset.method === method && button.dataset.path === path) {
-                        button.dataset.got = answer.dataset.kind;
-                        button.querySelector(".got").textContent = res.status;
+                const why = String(res.status) === from.dataset.expect ? from.dataset.why : WHY[res.status] ?? "";
+                hold(from, () => {
+                    if (answer.parentElement === from.parentElement) {
+                        answer.style.minHeight = `${answer.offsetHeight}px`; // no jump while it is empty
                     }
-                }
-                if (!calm.matches) {
-                    $("#code").animate([{ opacity: 0, transform: "translateY(0.12em)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: "cubic-bezier(.2, .7, .2, 1)" });
-                }
-                const pieces = Math.ceil(total / PIECE);
-                cells.replaceChildren();
-                lay(pieces);
-                animate(job, total);
-                // Read the body as it arrives
+                    answer.dataset.kind = res.ok ? "ok" : "no";
+                    $("#asked").textContent = `${method} ${path}`;
+                    $("#code").textContent = res.status;
+                    $("#said").textContent = res.statusText;
+                    $("#why").textContent = why;
+                    $("#numbers").textContent = `0 of ${count(total)} bytes`;
+                    $("#head").replaceChildren(...headerLines(res.headers));
+                    $("#body").replaceChildren();
+                    place();
+                });
                 const reader = res.body?.getReader();
                 const parts = [];
                 let received = 0;
                 for (let read; (read = await reader?.read())?.done === false;) {
                     parts.push(read.value);
                     received += read.value.byteLength;
-                    job.loaded = Math.min(1, received / total);
+                    $("#numbers").textContent = `${count(received)} of ${count(total)} bytes`;
                 }
-                const ms = (performance.now() - started).toFixed(1);
-                job.numbers = method === "HEAD"
-                    ? `No body. GET would send ${count(total)} bytes in ${count(pieces)} pieces · ${ms} ms`
-                    : `${count(received)} bytes in ${pieces === 1 ? "one piece" : `${count(pieces)} pieces`} · ${ms} ms`;
-                $("#body").replaceChildren(preview(new Blob(parts, { type: res.headers.get("content-type") ?? "" })));
-                show({ meta: `${method} ${path}: ${res.status} ${res.statusText}. ${why} ${job.numbers.replace(" · ", ", ")}.` });
-            } catch {
+                const time = `${Math.max(1, Math.round(performance.now() - started))} ms`;
+                const pieces = Math.ceil(received / PIECE);
+                const numbers = method === "HEAD" ? `0 of ${count(total)} bytes · ${time}`
+                    : `${count(received)} bytes${pieces > 1 ? ` in ${count(pieces)} pieces` : ""} · ${time}`;
+                const body = await preview(new Blob(parts, { type: res.headers.get("content-type") ?? "" }), res.ok && method === "GET" && path);
                 if (job !== run) {
                     return;
                 }
-                run = null;
-                answer.dataset.kind = "down";
-                cells.replaceChildren();
-                show({
-                    code: "", said: "No answer.", why: "Is the server still running?", numbers: "",
-                    meta: `${method} ${path}: no answer. Is the server still running?`,
+                hold(from, () => {
+                    $("#numbers").textContent = numbers;
+                    $("#body").replaceChildren(...body);
+                    answer.style.minHeight = "";
+                });
+                for (const row of rows) {
+                    if (row.dataset.method === method && row.dataset.path === path) {
+                        row.dataset.got = answer.dataset.kind;
+                        row.querySelector(".got").textContent = res.status;
+                    }
+                }
+                $("#meta").textContent = `${method} ${path}: ${res.status} ${res.statusText}. ${why} ${numbers}.`;
+            } catch {
+                if (job !== run || job.controller.signal.aborted) {
+                    return;
+                }
+                hold(from, () => {
+                    answer.dataset.kind = "down";
+                    $("#asked").textContent = `${method} ${path}`;
+                    $("#code").textContent = "";
+                    $("#said").textContent = "No answer";
+                    $("#why").textContent = $("#meta").textContent = "Is the server still running?";
+                    $("#numbers").textContent = "";
+                    answer.style.minHeight = "";
+                    place();
                 });
             }
+            rest();
+            reveal();
         }
 
         function headerLines(headers) {
             const rank = (name) => ORDER.indexOf(name) + 1 || 99;
             return [...headers].sort(([a], [b]) => rank(a) - rank(b)).map(([name, value]) =>
-                make("div", make("dt", name.replace(/\b\w/g, (c) => c.toUpperCase())), make("dd", value)));
+                make("div", make("dt", name.replace(/\b\w/g, (c) => c.toUpperCase())), " ", make("dd", value)));
         }
 
-        function preview(blob) {
+        // The image, or the first lines of the text, and a link to the whole file
+        async function preview(blob, path) {
             if (blob.size === 0) {
-                return make("p", "No body.");
+                return [make("p", "No body.")];
             }
+            const link = make("a", make("span", "Open the file"));
+            link.href = path;
+            link.target = "_blank";
             if (blob.type.startsWith("image/")) {
                 URL.revokeObjectURL(imageUrl);
-                imageUrl = URL.createObjectURL(blob);
                 const image = new Image();
-                image.onload = () => image.classList.toggle("tiny", image.naturalWidth < 128);
-                image.src = imageUrl;
-                image.alt = "The image the server sent.";
-                return image;
+                image.src = imageUrl = URL.createObjectURL(blob);
+                image.alt = "The image it sent";
+                await image.decode().catch(() => {});
+                image.classList.toggle("tiny", image.naturalWidth < 128);
+                link.prepend(image);
+                return [link];
             }
-            const pre = make("pre");
-            blob.text().then((text) => {
-                pre.textContent = text.length > 1200 ? `${text.slice(0, 1200)}\n…` : text;
-            });
-            return pre;
+            const lines = (await blob.text()).trimEnd().split("\n");
+            if (!path) {
+                return [make("pre", lines.join("\n"))];
+            }
+            const some = wide.matches ? 14 : 5;
+            const text = make("pre", lines.slice(0, some).join("\n"));
+            text.className = "cut";
+            return [text, make("p", lines.length > some ? `First ${some} of ${count(lines.length)} lines. ` : "", link)];
         }
 
-        const ask = (button) => send(button.dataset.method, button.dataset.path, button);
-        for (const button of buttons) {
-            button.addEventListener("click", () => ask(button));
+        for (const row of rows) {
+            row.addEventListener("click", () => {
+                row.ariaExpanded === "true" ? close(row) : send(row);
+            });
         }
         form.addEventListener("submit", (event) => {
             event.preventDefault();
-            if (!wide.matches) {
-                form.elements.path.blur();
+            if (matchMedia("(pointer: coarse)").matches) {
+                document.activeElement.blur(); // closes the keyboard of a phone
             }
-            send(form.elements.method.value, form.elements.path.value.trim(), form);
+            const { method, path } = form.elements;
+            path.value = path.value.trim().replace(/^(?!\/)/, "/"); // a path starts with /
+            send(form, method.value, path.value);
         });
-        // Another size needs other squares; crossing 60rem also moves the answer
-        addEventListener("resize", () => lay(cells.children.length));
+        $("#close").addEventListener("click", () => {
+            close(form);
+            form.querySelector("button").focus({ preventScroll: true });
+        });
         wide.addEventListener("change", place);
+        mark();
         place();
     </script>
 </body>

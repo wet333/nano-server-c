@@ -156,7 +156,7 @@ sequenceDiagram
     T->>T: find_route(GET, "styles.css"): the GET row
     T->>F: serve_document_root(): static_files_handle(".", "styles.css")
     F->>D: fopen("./styles.css"), the only open of the file
-    F->>D: fstat(): a regular file of 11,695 bytes
+    F->>D: fstat(): a regular file of 10,458 bytes
     F->>H: http_response_add_header()
     F-->>N: response: 200, file = the open file
     N->>H: http_response_write_head()
@@ -291,12 +291,12 @@ setsockopt(4, SOL_SOCKET, SO_RCVTIMEO_OLD, "\5\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 1
 setsockopt(4, SOL_SOCKET, SO_SNDTIMEO_OLD, "\5\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16) = 0
 recvfrom(4, "GET /styles.css HTTP/1.1\r\nHost: "..., 4096, 0, NULL, NULL) = 87
 openat(AT_FDCWD, "./styles.css", O_RDONLY) = 5
-fstat(5, {st_mode=S_IFREG|0664, st_size=11695, ...}) = 0
+fstat(5, {st_mode=S_IFREG|0664, st_size=10458, ...}) = 0
 sendto(4, "HTTP/1.1 200 OK\r\nContent-Type: t"..., 149, 0, NULL, 0) = 149
-fstat(5, {st_mode=S_IFREG|0664, st_size=11695, ...}) = 0
-sendto(4, "/* Nano Server C: color fields.\n"..., 4096, 0, NULL, 0) = 4096
-sendto(4, "h: 32rem;\n    margin-top: 1.25re"..., 4096, 0, NULL, 0) = 4096
-sendto(4, "5rem - var(--stack)) calc(-1 * v"..., 3503, 0, NULL, 0) = 3503
+fstat(5, {st_mode=S_IFREG|0664, st_size=10458, ...}) = 0
+sendto(4, "/* Nano Server C. Four colors, o"..., 4096, 0, NULL, 0) = 4096
+sendto(4, " stays in sight over a long answ"..., 4096, 0, NULL, 0) = 4096
+sendto(4, "ck: 0.75rem;\n}\n\n#body a:has(img)"..., 2266, 0, NULL, 0) = 2266
 close(5)                                = 0
 close(4)                                = 0
 accept(3, NULL, NULL)                   = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
@@ -317,7 +317,7 @@ How to read it:
 - `recv()` and `send()` show up as `recvfrom` and `sendto` because glibc implements them with those system calls.
 - `recvfrom` asks for at most 4096 bytes: `REQUEST_MAX_BYTES`. The buffer has one byte more, which stays `'\0'` and ends the text.
 - The file is opened **once**, as `./styles.css`: `DOCUMENT_ROOT`, a `/` and the path. The first `fstat(5)` is `static_files_handle()` checking that fd 5 is a regular file and reading its size. The second one comes from the C library, before the first `fread()`: it asks for the file's block size, to size its own buffer.
-- The headers go out in one 149-byte `sendto`. The body follows in `FILE_CHUNK_SIZE` chunks of 4 KB: 2 × 4,096 + 3,503 = 11,695 bytes, the size of `styles.css`.
+- The headers go out in one 149-byte `sendto`. The body follows in `FILE_CHUNK_SIZE` chunks of 4 KB: 2 × 4,096 + 2,266 = 10,458 bytes, the size of `styles.css`.
 - The log lines don't appear here, because the filter leaves out `write`. Each one is a single `write(1, ...)` or `write(2, ...)`.
 - On `Ctrl+C`, the blocked `accept()` is interrupted. `ERESTARTSYS` is the kernel's internal code. Because the handler has no `SA_RESTART`, the call returns `-1` with `errno == EINTR` to the program, the loop ends, `close(3)` releases the listening socket and the process exits with 0.
 
