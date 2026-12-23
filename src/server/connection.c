@@ -77,6 +77,7 @@ void connection_handle(int client_fd) {
         fclose(response.file);
     }
 
-    log_info("%s /%s -> %d %s%s", http_method_name(request.method), request.path,
+    log_info("%s /%s%s%s -> %d %s%s", http_method_name(request.method), request.path,
+             request.query[0] != '\0' ? "?" : "", request.query,
              (int)response.status, http_status_reason(response.status), sent ? "" : " (not fully sent)");
 }

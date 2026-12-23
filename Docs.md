@@ -263,7 +263,7 @@ Each request gives one line, written after the response was sent, so it can say 
 11:27:15 INFO  Server stopped                                        ← the listening socket is closed
 ```
 
-The terminal prints `^C` when you press `Ctrl+C`, without a line break, so it ends up in front of the next line. The path is shown with its `/`, as the client sent it. `INFO` lines go to stdout and `ERROR` lines to stderr, so `./server 2> errors.log` keeps only the errors. See [The log](#the-log).
+The terminal prints `^C` when you press `Ctrl+C`, without a line break, so it ends up in front of the next line. The path is shown with its `/` and its query string, as the client sent them. `INFO` lines go to stdout and `ERROR` lines to stderr, so `./server 2> errors.log` keeps only the errors. See [The log](#the-log).
 
 ### What the operating system sees
 
@@ -444,17 +444,18 @@ typedef enum {
 // include/http/request.h
 typedef struct {
     HttpMethod method;
-    char path[HTTP_PATH_MAX]; // without its leading '/', such as "samples/info.json"
+    char path[HTTP_PATH_MAX];  // without its leading '/', such as "samples/info.json"
+    char query[HTTP_PATH_MAX]; // the text after the first '?', such as "v=1&lang=es", or empty
 } HttpRequest;
 ```
 
-The path is copied into the struct itself, so an `HttpRequest` owns all its data: there is no `malloc()` and nothing to free. `HTTP_PATH_MAX` (4096) is defined in `http/request.h`, next to the struct, so `http/` doesn't need `config.h`. A request is never longer than `REQUEST_MAX_BYTES`, and a check at compile time keeps `HTTP_PATH_MAX` at least that large, so the path always fits. See [`config.h`](#configh).
+The path and the query are copied into the struct itself, so an `HttpRequest` owns all its data: there is no `malloc()` and nothing to free. `HTTP_PATH_MAX` (4096) is defined in `http/request.h`, next to the struct, so `http/` doesn't need `config.h`. A request is never longer than `REQUEST_MAX_BYTES`, and a check at compile time keeps `HTTP_PATH_MAX` at least that large, so the path and the query always fit. See [`config.h`](#configh).
 
 ### Parsing functions
 
 | Function | Returns | Purpose |
 | --- | --- | --- |
-| `HttpRequest http_request_parse(const char *raw)` | The method and the path | Reads the first line of `raw`. Only reads memory: no sockets, no files. |
+| `HttpRequest http_request_parse(const char *raw)` | The method, the path and the query | Reads the first line of `raw`. Only reads memory: no sockets, no files. |
 | `HttpMethod http_method_parse(const char *name, size_t length)` | The method, or `HTTP_METHOD_UNKNOWN` | Looks the name up in the `NAMES` table in [src/http/method.c](src/http/method.c). |
 | `const char *http_method_name(HttpMethod method)` | `"GET"`, `"POST"`... or `"UNKNOWN"` | The same table, the other way round. Used for the log. |
 
@@ -471,9 +472,9 @@ Accept: */*\r\n
 \r\n
 ```
 
-1. **Split off the method.** `strcspn(raw, " \r\n")` gives the length of the text before the first space or the end of the line, whichever comes first. If it stopped at anything but a space, the line is malformed and the parser stops with `HTTP_METHOD_UNKNOWN` and an empty path. The headers are never read. Nothing is copied: the parser works with a pointer and a length inside the receive buffer.
+1. **Split off the method.** `strcspn(raw, " \r\n")` gives the length of the text before the first space or the end of the line, whichever comes first. If it stopped at anything but a space, the line is malformed and the parser stops with `HTTP_METHOD_UNKNOWN`, an empty path and an empty query. The headers are never read. Nothing is copied: the parser works with a pointer and a length inside the receive buffer.
 2. **Parse the method.** `http_method_parse()` compares that text with every name in the table. Both the length and the characters must match, so `GETX` doesn't match `GET`, and lowercase `get` is `UNKNOWN`.
-3. **Find the path.** It starts after the space, without its leading `/` if there is one. The same `strcspn()` gives its length: it ends at the next space, the one before the HTTP version, or at the end of the line:
+3. **Find the path.** It starts after the space, without its leading `/` if there is one. `strcspn()` gives its length again: it ends at a `?`, at the next space, the one before the HTTP version, or at the end of the line:
 
    ```text
      G E T   / p a g e s / s t a t u s . h t m l   H T T P / 1 . 1
@@ -485,25 +486,31 @@ Accept: */*\r\n
    ```
 
 4. **Store the path.** The 17 bytes are copied into `request.path`, which starts full of zeros, so the text already ends in `'\0'`. A path that doesn't fit is left empty.
+5. **Store the query.** Only if the path ended at a `?`: the text after it, up to the next space or the end of the line, is copied into `request.query` in the same way. This request has no `?`, so its query is empty. For `/index.html?v=1&lang=es` it is `"v=1&lang=es"`, without the `?`.
+
+**The query is plain text.** The parser doesn't split it into parameters or decode it: `%20` stays as it is. `static_files_handle()` never gets it, so `/styles.css?v=1` and `/styles.css?v=2` are the same file, and a `..` in the query isn't blocked, because it can't change which file is opened.
 
 ### Parsing results
 
 These results come from calling `http_request_parse()` directly. [tests/test_request.c](tests/test_request.c) checks every row:
 
-| Request line | `method` | `path` | Notes |
-| --- | --- | --- | --- |
-| `GET /index.html HTTP/1.1` | `GET` | `"index.html"` | |
-| `GET /pages/status.html HTTP/1.1` | `GET` | `"pages/status.html"` | |
-| `POST /index.html HTTP/1.1` | `POST` | `"index.html"` | No route for `POST`: the router answers 405. |
-| `DELETE /index.html HTTP/1.1` | `DELETE` | `"index.html"` | No route for `DELETE`: the router answers 405. |
-| `get /index.html HTTP/1.1` | `UNKNOWN` | `"index.html"` | Methods are case-sensitive. An unknown method gets 501. |
-| `GET / HTTP/1.1` | `GET` | `""` | An empty path. The file path is then the document root itself, a directory, so the response is 404. |
-| `GET /index.html?v=1 HTTP/1.1` | `GET` | `"index.html?v=1"` | The query string becomes part of the file name. |
-| `GET //etc/passwd HTTP/1.1` | `GET` | `"/etc/passwd"` | An absolute path. `static_files_handle()` blocks it before `fopen()` and answers 404. |
-| `GET index.html HTTP/1.1` | `GET` | `"index.html"` | No leading `/`: nothing is skipped. |
-| `GET /notes.txt` | `GET` | `"notes.txt"` | No HTTP version: the path ends with the line. |
-| `GET ` | `GET` | `""` | Nothing after the space. |
-| `HELLO` | `UNKNOWN` | `""` | No space, so the line is malformed. The method is `UNKNOWN`, so the router answers 501. |
+| Request line | `method` | `path` | `query` | Notes |
+| --- | --- | --- | --- | --- |
+| `GET /index.html HTTP/1.1` | `GET` | `"index.html"` | `""` | |
+| `GET /pages/status.html HTTP/1.1` | `GET` | `"pages/status.html"` | `""` | |
+| `POST /index.html HTTP/1.1` | `POST` | `"index.html"` | `""` | No route for `POST`: the router answers 405. |
+| `DELETE /index.html HTTP/1.1` | `DELETE` | `"index.html"` | `""` | No route for `DELETE`: the router answers 405. |
+| `get /index.html HTTP/1.1` | `UNKNOWN` | `"index.html"` | `""` | Methods are case-sensitive. An unknown method gets 501. |
+| `GET / HTTP/1.1` | `GET` | `""` | `""` | An empty path. The file path is then the document root itself, a directory, so the response is 404. |
+| `GET /index.html?v=1 HTTP/1.1` | `GET` | `"index.html"` | `"v=1"` | The same file as without the query. |
+| `GET /index.html? HTTP/1.1` | `GET` | `"index.html"` | `""` | An empty query is the same as no query. |
+| `GET /?v=1 HTTP/1.1` | `GET` | `""` | `"v=1"` | An empty path, as in `GET /`: 404. |
+| `GET /a.txt?b?c HTTP/1.1` | `GET` | `"a.txt"` | `"b?c"` | Only the first `?` splits. |
+| `GET //etc/passwd HTTP/1.1` | `GET` | `"/etc/passwd"` | `""` | An absolute path. `static_files_handle()` blocks it before `fopen()` and answers 404. |
+| `GET index.html HTTP/1.1` | `GET` | `"index.html"` | `""` | No leading `/`: nothing is skipped. |
+| `GET /notes.txt` | `GET` | `"notes.txt"` | `""` | No HTTP version: the path ends with the line. |
+| `GET ` | `GET` | `""` | `""` | Nothing after the space. |
+| `HELLO` | `UNKNOWN` | `""` | `""` | No space, so the line is malformed. The method is `UNKNOWN`, so the router answers 501. |
 
 The parser never reads past the request line, whatever the input: `strcspn()` stops at the end of the line, or at the `'\0'` that ends the buffer, and a `/` is only skipped when it is really there.
 
@@ -864,10 +871,10 @@ Two limits size structs of `http/`, so they live in its headers, next to those s
 
 | Constant | Header | Value | Used for |
 | --- | --- | --- | --- |
-| `HTTP_PATH_MAX` | [include/http/request.h](include/http/request.h) | `4096` | The `path` array of `HttpRequest`, `'\0'` included. It equals `PATH_MAX` on Linux. |
+| `HTTP_PATH_MAX` | [include/http/request.h](include/http/request.h) | `4096` | The `path` and `query` arrays of `HttpRequest`, `'\0'` included. It equals `PATH_MAX` on Linux. |
 | `HTTP_RESPONSE_HEADERS_MAX` | [include/http/response.h](include/http/response.h) | `4096` | The text of the custom headers in `HttpResponse`, `'\0'` included. |
 
-**Two limits that must agree.** Any path that fits in a request must fit in `HttpRequest.path`. Otherwise the parser would leave it empty, and the request would be answered as if it were `GET /`. `connection.c` checks this when it compiles:
+**Two limits that must agree.** Any path that fits in a request must fit in `HttpRequest.path`. Otherwise the parser would leave it empty, and the request would be answered as if it were `GET /`. The query has the same limit. `connection.c` checks this when it compiles:
 
 ```c
 _Static_assert(HTTP_PATH_MAX >= REQUEST_MAX_BYTES,
@@ -881,7 +888,7 @@ If you raise `REQUEST_MAX_BYTES` to 8192 and forget `HTTP_PATH_MAX`, `make` stop
 | Buffer | Where | Size | Lives until |
 | --- | --- | --- | --- |
 | `raw` | `connection_handle()`, stack | 4,097 B: `REQUEST_MAX_BYTES + 1` | `connection_handle()` returns |
-| `request` (`HttpRequest`) | `connection_handle()`, stack | 4,100 B: `HTTP_PATH_MAX` and the method | `connection_handle()` returns |
+| `request` (`HttpRequest`) | `connection_handle()`, stack | 8,196 B: `HTTP_PATH_MAX` twice, and the method | `connection_handle()` returns |
 | `response` (`HttpResponse`) | `connection_handle()`, stack | 4,136 B: `HTTP_RESPONSE_HEADERS_MAX` and 40 B more | `connection_handle()` returns |
 | `file_path` | `static_files_handle()`, stack | 4,097 B: `PATH_MAX + 1` | The handler returns |
 | `head` | `send_response()`, stack | 4,096 B: `RESPONSE_HEAD_MAX` | The response is sent |
@@ -1010,11 +1017,11 @@ printf 'HELLO\r\n\r\n' | nc -q 2 localhost 8080                       # malforme
 
 ```text
 $ make test
-tests/test_connection.c: 19 checks, 0 failed
+tests/test_connection.c: 21 checks, 0 failed
 tests/test_log.c: 12 checks, 0 failed
 tests/test_method.c: 24 checks, 0 failed
 tests/test_mime.c: 14 checks, 0 failed
-tests/test_request.c: 45 checks, 0 failed
+tests/test_request.c: 90 checks, 0 failed
 tests/test_response.c: 13 checks, 0 failed
 tests/test_router.c: 38 checks, 0 failed
 tests/test_static_files.c: 120 checks, 0 failed
@@ -1026,7 +1033,7 @@ The last line comes from the Makefile, which is written in Spanish. Each program
 
 | Program | Module | What it checks |
 | --- | --- | --- |
-| [tests/test_request.c](tests/test_request.c) | `http/request.c` | Every row of the [parsing results](#parsing-results) table, a bare `\n` line ending, a request line hidden in the headers, and paths of `HTTP_PATH_MAX - 1` and `HTTP_PATH_MAX` bytes. |
+| [tests/test_request.c](tests/test_request.c) | `http/request.c` | Every row of the [parsing results](#parsing-results) table, a bare `\n` line ending, a request line and a `?` hidden in the headers, and paths and queries of `HTTP_PATH_MAX - 1` and `HTTP_PATH_MAX` bytes. |
 | [tests/test_method.c](tests/test_method.c) | `http/method.c` | Each method name to its value and back, `"GETX"` and `"GE"` (no match), and case-sensitivity. |
 | [tests/test_status.c](tests/test_status.c) | `http/status.c` | The reason phrase of each status code, and `"Unknown"` for a number outside the enum. |
 | [tests/test_mime.c](tests/test_mime.c) | `http/mime.c` | Every row of the [MIME detection](#mime-detection) table, and the `Content-Type` of each known extension. |
@@ -1034,7 +1041,7 @@ The last line comes from the Makefile, which is written in Spanish. Each program
 | [tests/test_log.c](tests/test_log.c) | `util/log.c` | The line format, and that `INFO` goes to stdout and `ERROR` to stderr. It points file descriptor 1 or 2 at a temporary file while it calls the log. |
 | [tests/test_static_files.c](tests/test_static_files.c) | `handlers/static_files.c` | Serves `tests/fixtures/site`: each file with its type, size, body and `Server-Token`. 404 for missing files, directories, `GET /`, blocked paths and paths that are too long, roots with and without a final `/`. |
 | [tests/test_router.c](tests/test_router.c) | `server/router.c` | `GET` and `HEAD` reach the file handler. The other known methods get 405 with `Allow: GET, HEAD`. Unknown methods and malformed lines get 501. |
-| [tests/test_connection.c](tests/test_connection.c) | `server/connection.c` | Whole requests through a `socketpair()`, without a port: the exact bytes of a 200, `HEAD` getting the head of `GET` and nothing else, 405 and 501, a client that sends nothing, and a request of exactly `REQUEST_MAX_BYTES` bytes, read whole, while one byte more is cut. |
+| [tests/test_connection.c](tests/test_connection.c) | `server/connection.c` | Whole requests through a `socketpair()`, without a port: the exact bytes of a 200, `HEAD` getting the head of `GET` and nothing else, the same file with a query string, 405 and 501, a client that sends nothing, and a request of exactly `REQUEST_MAX_BYTES` bytes, read whole, while one byte more is cut. |
 
 **No test library.** [tests/test.h](tests/test.h) has three macros: `CHECK(condition)`, `CHECK_INT(actual, expected)` and `CHECK_STR(actual, expected)`. A failed check prints its file and line, the value it got and the value it expected, with `\r` and `\n` made visible, and the program goes on, so one run shows every failure. Each program ends with `return TEST_REPORT();`, which prints the summary line and returns 1 if a check failed.
 
@@ -1060,6 +1067,7 @@ tests/test_response.c: 13 checks, 4 failed
 | `"Not found"` instead of `"Not Found"` | `test_status.c`, `test_connection.c` |
 | `"GETX"` parsed as `GET` | `test_method.c` |
 | The first character of the path always dropped | `test_request.c` |
+| The query string left in the path | `test_request.c`, `test_connection.c` |
 | The first dot of the path used, not the last | `test_mime.c` |
 | Directories served as files | `test_static_files.c`, `test_connection.c` |
 | Only `"/.."` blocked, not `".."` | `test_static_files.c` |
@@ -1135,15 +1143,6 @@ In `serve_document_root()`, replace the path when it is empty:
 return static_files_handle(DOCUMENT_ROOT, request->path[0] == '\0' ? "index.html" : request->path);
 ```
 
-### Ignore the query string
-
-In `connection_handle()`, after `http_request_parse()`:
-
-```c
-// src/server/connection.c
-request.path[strcspn(request.path, "?")] = '\0'; // "index.html?v=1" becomes "index.html"
-```
-
 ### Answer `403` for unsafe paths
 
 `static_files_handle()` already rejects absolute paths and `..` segments, but it answers `404 Not Found`, as if the file didn't exist. To say `403 Forbidden` instead, return a different response after the log line. No file is open at that point. `HTTP_STATUS_FORBIDDEN` already has its reason phrase:
@@ -1156,7 +1155,7 @@ return http_response_text(HTTP_STATUS_FORBIDDEN, "application/json", "{\"Error 4
 
 ### Add a route that isn't a file
 
-A route that answers from code, such as `/health`, is a new handler: a function that gets the request and returns the response, like `serve_document_root()`. Write it in its own module, then add its rows to the route table. Nothing else changes: `connection.c` sends the response, and `HEAD`, 405 and 501 work for the new path too.
+A route that answers from code, such as `/health`, is a new handler: a function that gets the request and returns the response, like `serve_document_root()`. Write it in its own module, then add its rows to the route table. Nothing else changes: `connection.c` sends the response, and `HEAD`, 405 and 501 work for the new path too. The handler can read the query string in `request->query`; the route table never looks at it.
 
 ```c
 // include/handlers/health.h
@@ -1197,14 +1196,13 @@ The server is iterative: one slow client blocks everyone else. All the per-clien
 
 ## 12. Known issues
 
-The tests check today's behavior, these issues included: `test_router.c` expects 405 for `OPTIONS` and 501 for a malformed line, and `test_request.c` keeps the query string in the path. Fixing one of these issues means changing its test too.
+The tests check today's behavior, these issues included: `test_router.c` expects 405 for `OPTIONS` and 501 for a malformed line. Fixing one of these issues means changing its test too.
 
 | Issue | Location | Effect | Fix |
 | --- | --- | --- | --- |
 | Unsafe paths get 404 | [src/handlers/static_files.c:21](src/handlers/static_files.c#L21) | `GET /../src/main.c` is blocked, but answered as if the file didn't exist. | [Answer `403` for unsafe paths](#answer-403-for-unsafe-paths). |
 | Malformed request lines get 501 | [src/server/router.c:39](src/server/router.c#L39) | `HELLO` should get `400 Bad Request`: the parser leaves the method `UNKNOWN`, so it looks like an unknown method. | Make `http_request_parse()` return whether the line was valid, and answer 400 in `connection_handle()` when it wasn't. |
 | `OPTIONS` gets 405 | [src/server/router.c:19](src/server/router.c#L19) | `OPTIONS` should list the allowed methods with a `204` or `200`, not an error. | Add an `OPTIONS` handler that adds the `Allow` header. |
-| Query strings are part of the path | [src/http/request.c:18](src/http/request.c#L18) | `index.html?v=1` returns 404. | [Ignore the query string](#ignore-the-query-string). |
 | Only one `recv()` per request | [src/server/connection.c:58](src/server/connection.c#L58) | A request split across TCP packets, or larger than `REQUEST_MAX_BYTES` (4 KB), is cut. If the rest arrives, it stays unread, and closing the socket then makes the kernel reset the connection, which can cut the response the client is still reading. | Keep receiving until the empty line `\r\n\r\n`. |
-| The log prints the path as the client sent it | [src/server/connection.c:80](src/server/connection.c#L80) | A path can hold control characters, such as the escape sequences that change colors or move the cursor of a terminal, and they reach the console as they are. | Replace bytes below `0x20` and `0x7F` with `?` before logging the path. |
+| The log prints the path and the query as the client sent them | [src/server/connection.c:80](src/server/connection.c#L80) | They can hold control characters, such as the escape sequences that change colors or move the cursor of a terminal, and they reach the console as they are. | Replace bytes below `0x20` and `0x7F` with `?` before logging them. |
 | `bin/server` tracked by git | [.gitignore](.gitignore) | Every rebuild changes a tracked file. | Add `bin/server` to `.gitignore` and run `git rm --cached bin/server`. |

@@ -3,7 +3,7 @@
 #include <string.h>
 
 HttpRequest http_request_parse(const char *raw) {
-    HttpRequest request = { .method = HTTP_METHOD_UNKNOWN }; // and a path full of '\0'
+    HttpRequest request = { .method = HTTP_METHOD_UNKNOWN }; // path and query full of '\0'
 
     size_t method_length = strcspn(raw, " \r\n");
     if (raw[method_length] != ' ') {
@@ -15,9 +15,17 @@ HttpRequest http_request_parse(const char *raw) {
     if (*path == '/') {
         path++;
     }
-    size_t path_length = strcspn(path, " \r\n");
+    size_t path_length = strcspn(path, "? \r\n");
     if (path_length < sizeof(request.path)) {
         memcpy(request.path, path, path_length);
+    }
+
+    if (path[path_length] == '?') {
+        const char *query = path + path_length + 1;
+        size_t query_length = strcspn(query, " \r\n"); // a second '?' is part of the query
+        if (query_length < sizeof(request.query)) {
+            memcpy(request.query, query, query_length);
+        }
     }
     return request;
 }

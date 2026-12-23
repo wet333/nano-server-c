@@ -50,7 +50,7 @@ int main(void) {
     check_not_found("tests", "hello.txt");
     check_not_found(SITE, "missing.txt");
     check_not_found(SITE, "sub/missing.json");
-    check_not_found(SITE, "hello.txt?v=1"); // the query string is part of the name
+    check_not_found(SITE, "hello.txt?v=1"); // the parser removes the query: here, '?' is part of the name
 
     // Directories, which fopen() opens
     check_not_found(SITE, "sub");

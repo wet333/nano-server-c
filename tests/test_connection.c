@@ -60,6 +60,10 @@ static void test_get_and_head(void) {
     CHECK_STR(response, head_and_body);
     exchange("HEAD " HELLO_PATH " HTTP/1.1\r\n\r\n");
     CHECK_STR(response, HEAD);
+
+    // The query string doesn't change which file is served, even with a ".."
+    exchange("GET " HELLO_PATH "?v=1&from=/../x HTTP/1.1\r\n\r\n");
+    CHECK_STR(response, head_and_body);
 }
 
 static void test_errors(void) {

@@ -38,7 +38,7 @@ Do you want the details? Read the [technical documentation](Docs.md). It has dia
 ### Features
 
 - **Static files.** It serves files from one folder. By default, this is the folder you start the server in.
-- **Request line.** It reads the method and the path from the first line of the request.
+- **Request line.** It reads the method, the path and the query string from the first line of the request.
 - **Responses.** It sends HTTP/1.1 responses with these headers: `Content-Type`, `Content-Length`, `Connection` and `Server`.
 - **File types.** It picks the `Content-Type` from the file extension. It knows HTML, CSS, JSON, PNG and plain text.
 - **Large files.** It sends files in 4 KB blocks. A large file is never loaded fully into memory.
@@ -125,7 +125,7 @@ You can also send your own method and path. The whole demo is two files, `index.
 The server writes its log to the console.
 
 - **At startup,** it logs the folder it serves.
-- **For each request,** it logs one line: the method, the path and the answer.
+- **For each request,** it logs one line: the method, the path with its query string, and the answer.
 - **For a 404,** it also logs why the file could not be opened.
 - **For a server error,** it writes to stderr, with the level `ERROR`.
 
@@ -164,11 +164,11 @@ There is no test library. [tests/test.h](tests/test.h) has three small macros.
 Each program prints one line:
 
 ```text
-tests/test_connection.c: 19 checks, 0 failed
+tests/test_connection.c: 21 checks, 0 failed
 tests/test_log.c: 12 checks, 0 failed
 tests/test_method.c: 24 checks, 0 failed
 tests/test_mime.c: 14 checks, 0 failed
-tests/test_request.c: 45 checks, 0 failed
+tests/test_request.c: 90 checks, 0 failed
 tests/test_response.c: 13 checks, 0 failed
 tests/test_router.c: 38 checks, 0 failed
 tests/test_static_files.c: 120 checks, 0 failed
@@ -227,7 +227,7 @@ One request goes through eight steps:
 
 1. **Start.** `main()` checks that the document root is a folder. Then `tcp_listen()` creates an IPv4 TCP socket. It binds the socket to port 8080, on all network interfaces, and starts to listen.
 2. **Accept.** The main loop in `main.c` waits in `accept()`. It handles one client at a time.
-3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket. Then `http_request_parse()` reads the first line of the request. It returns the method and the path in an `HttpRequest` struct.
+3. **Read and parse.** `connection_handle()` reads up to 4 KB from the socket. Then `http_request_parse()` reads the first line of the request. It returns the method, the path and the query string in an `HttpRequest` struct.
 4. **Route.** `router_handle()` looks up the method and the path in its route table.
    - `GET` and `HEAD` go to the static files handler, for any path.
    - Other known methods get `405 Method Not Allowed`.
@@ -253,12 +253,12 @@ How to read the tables:
 
 | Feature | Support | Notes |
 | --- | --- | --- |
-| Request line | ✅ Yes | The server reads the method and the path from the first line. |
+| Request line | ✅ Yes | The server reads the method, the path and the query string from the first line. |
 | Methods | ⚠️ Partly | Only `GET` and `HEAD` are served. See [Methods](#methods). |
 | HTTP version | ❌ No | The server ignores the version in the request line. |
 | Request headers | ❌ No | The server reads them, but does not parse them. |
 | Request body | ❌ No | The server ignores it. |
-| Query strings | ❌ No | `/index.html?v=1` is read as a file named `index.html?v=1`. So the answer is 404. |
+| Query strings | ⚠️ Partly | The server splits `/index.html?v=1` into the path and the query, `v=1`. Static files ignore the query. A handler can read it as text: the server does not split it into parameters. |
 | Percent-encoding | ❌ No | The server does not decode `%20` and similar codes. |
 | Request size | ⚠️ Partly | The server reads only the first 4 KB of a request (`REQUEST_MAX_BYTES`). It calls `recv()` only once. |
 
@@ -409,7 +409,7 @@ Two limits belong to the HTTP code. They are in its headers, not in `config.h`.
 
 | Constant | Value | Meaning | File |
 | --- | --- | --- | --- |
-| `HTTP_PATH_MAX` | `4096` | The longest path | [include/http/request.h](include/http/request.h) |
+| `HTTP_PATH_MAX` | `4096` | The longest path, and the longest query string | [include/http/request.h](include/http/request.h) |
 | `HTTP_RESPONSE_HEADERS_MAX` | `4096` | Bytes of custom headers per response | [include/http/response.h](include/http/response.h) |
 
 > [!IMPORTANT]
